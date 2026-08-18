@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Optional database version configuration, including abbreviated versions, for operations that
+  are safe on supported versions
+
 ### Fixed
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`
 - Detect fragment defaults when column operations have additional options or share an alter block

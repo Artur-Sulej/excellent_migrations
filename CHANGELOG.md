@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
 
 ### Fixed
 - Detect fragment defaults when column operations have additional options or share an alter block

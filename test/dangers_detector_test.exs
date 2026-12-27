@@ -28,4 +28,23 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     ast = Code.string_to_quoted!(source_code)
     {ast, source_code}
   end
+
+  test "detects dangers in pipelines" do
+    source_code = """
+    :dumplings |> index([:dough]) |> create()
+    :dumplings |> index([:dough]) |> create_if_not_exists()
+    index(:dumplings, [:dough]) |> drop()
+    :dumplings |> index([:dough], concurrently: true) |> create()
+    :dumplings |> table() |> drop()
+    """
+
+    assert [
+             index_not_concurrently: 1,
+             index_not_concurrently: 2,
+             index_not_concurrently: 3,
+             table_dropped: 5,
+             index_concurrently_without_disable_migration_lock: 4,
+             index_concurrently_without_disable_ddl_transaction: 4
+           ] == DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
+  end
 end

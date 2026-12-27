@@ -68,6 +68,8 @@ defmodule ExcellentMigrations.DangersDetector do
   """
   @spec detect_dangers(ast, String.t()) :: [{danger_type, line}]
   def detect_dangers(ast, source_code) do
+    ast = expand_pipes(ast)
+
     parsed_dangers =
       [
         AstParser.parse(ast),
@@ -78,5 +80,13 @@ defmodule ExcellentMigrations.DangersDetector do
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
     skipped_types = Application.get_env(:excellent_migrations, :skip_checks, [])
     DangersFilter.filter_dangers(parsed_dangers, parsed_safety_assured, skipped_types)
+  end
+
+  # Rewrites `a |> b(c)` as `b(a, c)`, so that the parsers have only one form to match.
+  defp expand_pipes(ast) do
+    Macro.postwalk(ast, fn
+      {:|>, _, [left, right]} -> Macro.pipe(left, right, 0)
+      code_part -> code_part
+    end)
   end
 end

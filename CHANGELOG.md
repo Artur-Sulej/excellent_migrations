@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
 
 ## [0.1.10] - 2026-03-07
 ### Fixed

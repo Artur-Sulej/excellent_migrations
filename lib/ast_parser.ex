@@ -55,14 +55,9 @@ defmodule ExcellentMigrations.AstParser do
       detect_generated_column_added(code_part)
   end
 
-  defp detect_index_not_concurrently({fun_name, location, [{operation, _, [_, _]}]})
+  defp detect_index_not_concurrently({fun_name, location, [{operation, _, args} | _]})
        when fun_name in @index_functions and operation in @index_types do
-    [{:index_not_concurrently, Keyword.get(location, :line)}]
-  end
-
-  defp detect_index_not_concurrently({fun_name, location, [{operation, _, [_, _, options]}]})
-       when fun_name in @index_functions and operation in @index_types do
-    case get_option(options, :concurrently) do
+    case args |> Enum.at(2) |> get_option(:concurrently) do
       true -> []
       _ -> [{:index_not_concurrently, Keyword.get(location, :line)}]
     end
@@ -70,23 +65,11 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_index_not_concurrently(_), do: []
 
-  defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns, options]}]})
+  defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns | options]}]})
        when fun_name in [:create, :create_if_not_exists] and is_list(columns) do
-    cond do
-      get_option(options, :unique) ->
-        []
+    unique? = options |> List.first() |> get_option(:unique)
 
-      Enum.count(columns) > @max_columns_for_index ->
-        [{:many_columns_index, Keyword.get(location, :line)}]
-
-      true ->
-        []
-    end
-  end
-
-  defp detect_many_columns_index({:create, location, [{:index, _, [_, columns]}]})
-       when is_list(columns) do
-    if Enum.count(columns) > @max_columns_for_index do
+    if !unique? && Enum.count(columns) > @max_columns_for_index do
       [{:many_columns_index, Keyword.get(location, :line)}]
     else
       []

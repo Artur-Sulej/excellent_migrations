@@ -124,6 +124,16 @@ defmodule ExcellentMigrations.DangersDetectorTest do
            ] == DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
 
+  test "detects index dropped concurrently with a mode, without disabling lock and transaction" do
+    assert [
+             index_concurrently_without_disable_migration_lock: 1,
+             index_concurrently_without_disable_ddl_transaction: 1
+           ] ==
+             detect_dangers(
+               "drop index(:dumplings, [:dough], concurrently: true), mode: :cascade"
+             )
+  end
+
   test "does not crash on pipelines with a target that is not a call" do
     source_code = """
     :dumplings |> 1

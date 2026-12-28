@@ -126,6 +126,19 @@ defmodule ExcellentMigrations.AstParserTest do
            ] == AstParser.parse(ast)
   end
 
+  test "detects index dropped not concurrently with a mode" do
+    ast1 = string_to_ast("drop index(:recipes, [:cuisine]), mode: :cascade")
+    ast2 = string_to_ast("drop index(:recipes, [:cuisine], concurrently: true), mode: :cascade")
+
+    assert [index_not_concurrently: 1] == AstParser.parse(ast1)
+    assert [] == AstParser.parse(ast2)
+  end
+
+  test "detects many columns in index created if not exists" do
+    ast = string_to_ast("create_if_not_exists index(:recipes, [:a, :b, :c, :d])")
+    assert [index_not_concurrently: 1, many_columns_index: 1] == AstParser.parse(ast)
+  end
+
   test "detects check constraint added" do
     ast =
       string_to_ast(~s"""

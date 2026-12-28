@@ -2,6 +2,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   use ExUnit.Case
   alias ExcellentMigrations.DangersDetector
 
+  # Hides warnings about deprecated @safety_assured
+  @moduletag :capture_log
+
   test "detects dangers in AST" do
     {ast, source_code} = get_ast_and_source("20191026103002_execute_raw_sql.exs")
 

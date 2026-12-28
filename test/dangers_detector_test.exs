@@ -164,6 +164,41 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
 
+  describe "optional checks" do
+    @source_code """
+    create table(:dumplings) do
+      add :name, :string
+      add :dough, :string, null: false
+      add :country_code, :string, size: 2
+      add :description, :text
+    end
+
+    alter table(:recipes) do
+      add_if_not_exists :name, :string
+    end
+    """
+
+    test "are turned off by default" do
+      assert [] == detect_dangers(@source_code)
+    end
+
+    test "detect string columns added" do
+      assert [string_column_added: 2, string_column_added: 3, string_column_added: 9] ==
+               detect_dangers(@source_code, enable_checks: [:string_column_added])
+    end
+
+    test "can be skipped" do
+      config = [enable_checks: [:string_column_added], skip_checks: [:string_column_added]]
+      assert [] == detect_dangers(@source_code, config)
+    end
+
+    test "raise if they are unknown" do
+      assert_raise ArgumentError, ~r/unknown :enable_checks.*\[:typo\]/, fn ->
+        detect_dangers(@source_code, enable_checks: [:typo])
+      end
+    end
+  end
+
   describe "safety assured for next line above a multi-line pipeline" do
     test "skips danger when the pipeline starts in the next line" do
       assert [] ==
@@ -245,9 +280,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     end
   end
 
-  defp detect_dangers(source_code) do
+  defp detect_dangers(source_code, opts \\ []) do
     source_code
     |> Code.string_to_quoted!()
-    |> DangersDetector.detect_dangers(source_code)
+    |> DangersDetector.detect_dangers(source_code, opts)
   end
 end

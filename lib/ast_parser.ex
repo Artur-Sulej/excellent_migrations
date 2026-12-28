@@ -53,7 +53,8 @@ defmodule ExcellentMigrations.AstParser do
       detect_not_null_added(code_part) ++
       detect_check_constraint(code_part, new_tables) ++
       detect_records_modified(code_part) ++
-      detect_json_column_added(code_part)
+      detect_json_column_added(code_part) ++
+      detect_string_column_added(code_part)
   end
 
   defp detect_index_not_concurrently(
@@ -225,6 +226,18 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_json_column_added(_), do: []
+
+  # If `size` is given, the limit is intentional
+  defp detect_string_column_added({fun_name, location, [_, :string | options]})
+       when fun_name in [:add, :add_if_not_exists] do
+    if options |> List.first() |> get_option(:size) do
+      []
+    else
+      [{:string_column_added, Keyword.get(location, :line)}]
+    end
+  end
+
+  defp detect_string_column_added(_), do: []
 
   defp detect_generated_column_added({fun_name, location, [_, type | options]})
        when fun_name in [:add, :add_if_not_exists] do

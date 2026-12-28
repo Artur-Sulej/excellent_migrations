@@ -368,14 +368,14 @@ defmodule ExcellentMigrations.AstParserTest do
     alter_table =
       string_to_ast("""
       alter table("recipes") do
-        add(:taste, :string, default: "sweet")
+        add(:taste, :text, default: "sweet")
       end
       """)
 
     create_table =
       string_to_ast("""
       create table("recipes") do
-        add(:taste, :string, default: "sweet")
+        add(:taste, :text, default: "sweet")
       end
       """)
 
@@ -421,7 +421,7 @@ defmodule ExcellentMigrations.AstParserTest do
     ast_multiple_columns =
       string_to_ast("""
       alter table("recipes") do
-        add(:name, :string)
+        add(:name, :text)
         add(:identifier, :uuid, null: false, default: fragment("random()"))
       end
       """)
@@ -504,7 +504,7 @@ defmodule ExcellentMigrations.AstParserTest do
     ast =
       string_to_ast("""
       alter table("recipes") do
-        add_if_not_exists(:taste, :string, default: "sweet")
+        add_if_not_exists(:taste, :text, default: "sweet")
       end
       """)
 
@@ -522,8 +522,8 @@ defmodule ExcellentMigrations.AstParserTest do
         string_to_ast("""
         alter table("recipes") do
           add :size, :integer
-          add :generated, :string, null: false, generated: #{generated}
-          add_if_not_exists :generated2, :string, generated: #{generated}
+          add :generated, :text, null: false, generated: #{generated}
+          add_if_not_exists :generated2, :text, generated: #{generated}
         end
         """)
 
@@ -555,7 +555,7 @@ defmodule ExcellentMigrations.AstParserTest do
       string_to_ast("""
       alter table("recipes") do
         add :generated, :date, generated: "ALWAYS AS (date(stored_at)) VIRTUAL"
-        add :generated2, :string, generated: "ALWAYS AS (CAST(id AS char))"
+        add :generated2, :text, generated: "ALWAYS AS (CAST(id AS char))"
       end
       """)
 
@@ -563,7 +563,7 @@ defmodule ExcellentMigrations.AstParserTest do
       string_to_ast("""
       create table("recipes") do
         add :number, :identity
-        add :generated, :string, generated: "ALWAYS AS (id::text) STORED"
+        add :generated, :text, generated: "ALWAYS AS (id::text) STORED"
       end
       """)
 

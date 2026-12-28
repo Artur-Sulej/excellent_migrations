@@ -83,9 +83,11 @@ defmodule ExcellentMigrations.DangersDetector do
   end
 
   # Rewrites `a |> b(c)` as `b(a, c)`, so that the parsers have only one form to match.
+  # `Macro.pipe/3` is not used, because it raises on targets that are not calls, e.g. `a |> 1`.
   defp expand_pipes(ast) do
     Macro.postwalk(ast, fn
-      {:|>, _, [left, right]} -> Macro.pipe(left, right, 0)
+      {:|>, _, [left, {fun, meta, args}]} when is_list(args) -> {fun, meta, [left | args]}
+      {:|>, _, [left, {fun, meta, context}]} when is_atom(context) -> {fun, meta, [left]}
       code_part -> code_part
     end)
   end

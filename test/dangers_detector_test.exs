@@ -41,8 +41,27 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [table_dropped: 2, raw_sql_executed: 7] ==
              DangersDetector.detect_dangers(ast, source_code)
 
-    assert [table_dropped: 2, raw_sql_executed: 5, raw_sql_executed: 7] ==
+    assert [table_dropped: 2, raw_sql_executed: 7, raw_sql_executed: 5] ==
              DangersDetector.detect_dangers(ast, source_code, check_down: true)
+  end
+
+  test "checks up and down separately" do
+    source_code = """
+    def up do
+      create index(:dumplings, [:dough])
+    end
+
+    def down do
+      create table(:dumplings)
+      create index(:dumplings, [:size])
+      create index(:recipes, [:name])
+    end
+    """
+
+    assert [index_not_concurrently: 2] == detect_dangers(source_code)
+
+    assert [index_not_concurrently: 2, index_not_concurrently: 8] ==
+             detect_dangers(source_code, check_down: true)
   end
 
   test "detects dangers when options are not a literal list" do

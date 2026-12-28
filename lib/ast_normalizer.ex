@@ -13,10 +13,14 @@ defmodule ExcellentMigrations.AstNormalizer do
     end)
   end
 
-  def remove_down(ast) do
-    Macro.prewalk(ast, fn
-      {:def, meta, [{:down, _, args} | _]} when args in [nil, []] -> {:__block__, meta, []}
-      code_part -> code_part
+  # Returns AST without functions `down` and a list with AST of these functions
+  def split_down(ast) do
+    Macro.prewalk(ast, [], fn
+      {:def, meta, [{:down, _, args} | _]} = down, acc when args in [nil, []] ->
+        {{:__block__, meta, []}, acc ++ [down]}
+
+      code_part, acc ->
+        {code_part, acc}
     end)
   end
 end

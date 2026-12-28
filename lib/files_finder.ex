@@ -9,29 +9,31 @@ defmodule ExcellentMigrations.FilesFinder do
     |> validate!()
     |> find_files()
     |> Enum.uniq()
-    |> Enum.filter(&relevant_file?(&1, config))
+    |> Enum.filter(&(!dependency?(&1) && created_after?(&1, config[:start_after])))
   end
 
+  # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
-    !String.starts_with?(path, ["deps/", "_build/"]) &&
-      !String.contains?(path, ["/deps/", "/_build/"]) &&
+    !dependency?(path) &&
       in_migrations_folder?(path, validate!(config[:migrations_paths])) &&
       created_after?(path, config[:start_after])
+  end
+
+  defp dependency?(path) do
+    String.starts_with?(path, ["deps/", "_build/"]) ||
+      String.contains?(path, ["/deps/", "/_build/"])
   end
 
   # Ecto runs migrations from nested folders too
   defp find_files(nil), do: search("migrations/**/*.exs")
 
   defp find_files(folders) do
-    missing =
-      Enum.reject(
-        folders,
-        &(&1 |> normalize() |> search() |> Enum.any?(fn path -> File.dir?(path) end))
-      )
+    missing = Enum.reject(folders, &folder_exists?/1)
 
     # Otherwise it would be reported as no dangers
-    if missing == folders,
-      do: raise(ArgumentError, "folders don't exist, " <> error_message(folders))
+    if missing == folders do
+      raise ArgumentError, "folders don't exist, " <> error_message(folders)
+    end
 
     for folder <- missing do
       Logger.warning("Folder #{folder} doesn't exist. Check :migrations_paths in config.")
@@ -40,10 +42,15 @@ defmodule ExcellentMigrations.FilesFinder do
     Enum.flat_map(folders, &search(normalize(&1) <> "/**/*.exs"))
   end
 
+  defp folder_exists?(folder), do: folder |> normalize() |> search() |> Enum.any?(&File.dir?/1)
+
   # The same as `Path.wildcard("**/" <> pattern)`, but doesn't waste time on dependencies
   defp search(pattern) do
     folders =
-      "*" |> Path.wildcard() |> Enum.filter(&(File.dir?(&1) and &1 not in ["deps", "_build"]))
+      for path <- Path.wildcard("*"), File.dir?(path), path not in ["deps", "_build"] do
+        # Special characters are escaped with brackets
+        String.replace(path, ~r/[*?\[{]/, "[\\0]")
+      end
 
     Path.wildcard(pattern) ++ Enum.flat_map(folders, &Path.wildcard("#{&1}/**/#{pattern}"))
   end
@@ -52,19 +59,20 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp in_migrations_folder?(path, folders) do
     Enum.any?(folders, fn folder ->
-      Regex.match?(~r/(^|\/)#{wildcard_to_regex(normalize(folder))}\//u, path)
+      Regex.match?(~r/(^|\/)#{wildcard_to_regex(normalize(folder) <> "/")}/u, path)
     end)
   end
 
-  # The Credo check gets paths of files, so it needs to match them the same way as `Path.wildcard/1`
+  # Works the same way as `Path.wildcard/1`
   defp wildcard_to_regex(wildcard) do
-    ~r/\*\*|\*|\?|\[[^\]]*\]|\{[^}]*\}|[^*?\[{]+|./u
+    ~r/\*\*\/|\*+|\?|\[[^\]]*\]|\{[^}]*\}|[^*?\[{]+|./u
     |> Regex.scan(wildcard)
     |> Enum.map_join(fn
-      ["**"] -> ".*"
-      ["*"] -> "[^/]*"
+      # No folders match it too
+      ["**/"] -> "(?:.*/)?"
+      ["*" <> _] -> "[^/]*"
       ["?"] -> "[^/]"
-      ["[" <> _ = characters] -> characters
+      ["[" <> characters] -> "[" <> String.replace(characters, ["^", "\\"], &("\\" <> &1))
       ["{" <> alternatives] -> alternatives_to_regex(alternatives)
       [text] -> Regex.escape(text)
     end)

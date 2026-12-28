@@ -56,20 +56,32 @@ defmodule ExcellentMigrations.FilesFinderTest do
       end
     end
 
-    test "warns about folders without migrations" do
+    test "warns if one of folders doesn't exist" do
       log =
         capture_log(fn ->
           config = [migrations_paths: ["test/example_migrations", "priv/typo"]]
           assert [_ | _] = FilesFinder.get_migrations_paths(config)
         end)
 
-      assert log =~ "No migrations found in priv/typo"
+      assert log =~ "Folder priv/typo doesn't exist"
       refute log =~ "test/example_migrations"
     end
 
+    test "raises if none of folders exist" do
+      for folders <- [["priv/typo", "priv/*/typo"], ["test/example_migrations/#{@migration}"]] do
+        assert_raise ArgumentError, ~r/folders don't exist/, fn ->
+          FilesFinder.get_migrations_paths(migrations_paths: folders)
+        end
+      end
+    end
+
+    test "accepts a folder without migrations" do
+      assert [] == FilesFinder.get_migrations_paths(migrations_paths: [".github/workflows"])
+    end
+
     test "does not match a part of a folder name" do
-      paths = FilesFinder.get_migrations_paths(migrations_paths: ["migrations"])
-      refute Enum.any?(paths, &String.contains?(&1, "example_migrations"))
+      config = [migrations_paths: ["migrations"]]
+      refute FilesFinder.relevant_file?("test/example_migrations/#{@migration}", config)
     end
   end
 

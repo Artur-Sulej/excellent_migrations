@@ -20,18 +20,32 @@ defmodule ExcellentMigrations.FilesFinder do
   end
 
   # Ecto runs migrations from nested folders too
-  defp find_files(nil), do: Path.wildcard("**/migrations/**/*.exs")
-  defp find_files(folders), do: Enum.flat_map(folders, &find_files_in_folder/1)
+  defp find_files(nil), do: search("migrations/**/*.exs")
 
-  defp find_files_in_folder(folder) do
-    pattern = normalize(folder) <> "/**/*.exs"
-    files = Path.wildcard(pattern) ++ Path.wildcard("**/" <> pattern)
+  defp find_files(folders) do
+    missing =
+      Enum.reject(
+        folders,
+        &(&1 |> normalize() |> search() |> Enum.any?(fn path -> File.dir?(path) end))
+      )
 
-    if files == [] do
-      Logger.warning("No migrations found in #{folder}. Check :migrations_paths in config.")
+    # Otherwise it would be reported as no dangers
+    if missing == folders,
+      do: raise(ArgumentError, "folders don't exist, " <> error_message(folders))
+
+    for folder <- missing do
+      Logger.warning("Folder #{folder} doesn't exist. Check :migrations_paths in config.")
     end
 
-    files
+    Enum.flat_map(folders, &search(normalize(&1) <> "/**/*.exs"))
+  end
+
+  # The same as `Path.wildcard("**/" <> pattern)`, but doesn't waste time on dependencies
+  defp search(pattern) do
+    folders =
+      "*" |> Path.wildcard() |> Enum.filter(&(File.dir?(&1) and &1 not in ["deps", "_build"]))
+
+    Path.wildcard(pattern) ++ Enum.flat_map(folders, &Path.wildcard("#{&1}/**/#{pattern}"))
   end
 
   defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")

@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.AstParser do
   @moduledoc false
-  alias ExcellentMigrations.NewTables
+  alias ExcellentMigrations.{NewTables, Options}
 
   @max_columns_for_index 3
 
@@ -91,9 +91,9 @@ defmodule ExcellentMigrations.AstParser do
          new_tables
        )
        when fun_name in @index_functions and operation in @index_types do
-    concurrently = options |> List.first() |> get_option(:concurrently)
+    concurrently = options |> List.first() |> Options.get(:concurrently)
 
-    if concurrently == true or NewTables.member?(new_tables, table, options) do
+    if concurrently == true or NewTables.member?(new_tables, {:table, [], [table | options]}) do
       []
     else
       [{:index_not_concurrently, Keyword.get(location, :line)}]
@@ -111,7 +111,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns | options]}]})
        when fun_name in [:create, :create_if_not_exists] and is_list(columns) do
-    unique? = options |> List.first() |> get_option(:unique)
+    unique? = options |> List.first() |> Options.get(:unique)
 
     if !unique? && Enum.count(columns) > @max_columns_for_index do
       [{:many_columns_index, Keyword.get(location, :line)}]
@@ -155,11 +155,8 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_column_renamed(_), do: []
 
   # These operations may rewrite the table, which is safe for tables without records
-  defp detect_column_added_to_existing_table(
-         {:alter, _, [{:table, _, [table | options]}, _]} = ast,
-         new_tables
-       ) do
-    if NewTables.member?(new_tables, table, options) do
+  defp detect_column_added_to_existing_table({:alter, _, [table, _]} = ast, new_tables) do
+    if NewTables.member?(new_tables, table) do
       []
     else
       traverse_ast(ast, &detect_column_added_with_default/1) ++
@@ -177,14 +174,14 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_column_volatile_default({fun_name, location, [_, _, options]})
-       when fun_name in [:add, :add_if_not_exists] and is_list(options) do
+       when fun_name in [:add, :add_if_not_exists] do
     detect_fragment_default(options, location)
   end
 
   defp detect_column_volatile_default(_), do: []
 
   defp detect_fragment_default(options, location) do
-    if options |> Keyword.get(:default) |> volatile?() do
+    if options |> Options.get(:default) |> volatile?() do
       [{:column_volatile_default, Keyword.get(location, :line)}]
     else
       []
@@ -197,24 +194,32 @@ defmodule ExcellentMigrations.AstParser do
        when sigil in [:sigil_s, :sigil_S] and is_binary(sql),
        do: calls_volatile_function?(sql)
 
+  defp volatile?({:fragment, sql}) when is_binary(sql), do: calls_volatile_function?(sql)
+  defp volatile?({:fragment, _}), do: true
+
   # SQL that can't be read from AST may be volatile
   defp volatile?({:fragment, _, _}), do: true
   defp volatile?(_), do: false
 
   defp calls_volatile_function?(sql) do
-    ~r/([\w.$"]+)\s*\(/u
-    |> Regex.scan(remove_strings(sql), capture: :all_but_first)
-    |> Enum.any?(fn [name] ->
-      name = name |> String.downcase() |> String.replace_prefix("pg_catalog.", "")
-      name not in @not_volatile_sql
-    end)
-  end
+    sql_without_strings = String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
 
-  # With a backslash or a comment it's not known where strings end, so they are left
-  defp remove_strings(sql) do
-    if String.contains?(sql, ["\\", "--", "/*"]),
-      do: sql,
-      else: String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
+    cond do
+      not String.contains?(sql, "(") ->
+        false
+
+      # It's not known where strings end, or a name of a function is hard to recognize
+      String.contains?(sql, "\\") or String.contains?(sql_without_strings, ["--", "/*", "$"]) ->
+        true
+
+      true ->
+        ~r/([\w."]+)\s*\(/u
+        |> Regex.scan(sql_without_strings, capture: :all_but_first)
+        |> Enum.any?(fn [name] ->
+          name = name |> String.downcase() |> String.replace_prefix("pg_catalog.", "")
+          name not in @not_volatile_sql
+        end)
+    end
   end
 
   defp detect_column_type_changed({:modify, location, _}) do
@@ -225,7 +230,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}]})
        when fun_name in @reference_functions do
-    if get_option(options, :validate) == false do
+    if Options.get(options, :validate) == false do
       []
     else
       [{:column_reference_added, Keyword.get(location, :line)}]
@@ -234,7 +239,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}, _]})
        when fun_name in @reference_functions do
-    if get_option(options, :validate) == false do
+    if Options.get(options, :validate) == false do
       []
     else
       [{:column_reference_added, Keyword.get(location, :line)}]
@@ -254,7 +259,7 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_column_reference_added(_), do: []
 
   defp detect_not_null_added({:modify, location, [_, _, options]}) do
-    if get_option(options, :null) == false do
+    if Options.get(options, :null) == false do
       [{:not_null_added, Keyword.get(location, :line)}]
     else
       []
@@ -273,7 +278,7 @@ defmodule ExcellentMigrations.AstParser do
   # If `size` is given, the limit is intentional
   defp detect_string_column_added({fun_name, location, [_, type | options]})
        when fun_name in [:add, :add_if_not_exists] and type in [:string, {:array, :string}] do
-    if options |> List.first() |> get_option(:size) do
+    if options |> List.first() |> Options.get(:size) do
       []
     else
       [{:string_column_added, Keyword.get(location, :line)}]
@@ -284,7 +289,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_generated_column_added({fun_name, location, [_, type | options]})
        when fun_name in [:add, :add_if_not_exists] do
-    generated = options |> List.first() |> get_option(:generated)
+    generated = options |> List.first() |> Options.get(:generated)
 
     if type == :identity or stored_or_identity?(generated) do
       [{:generated_column_added, Keyword.get(location, :line)}]
@@ -306,17 +311,20 @@ defmodule ExcellentMigrations.AstParser do
        when sigil in [:sigil_s, :sigil_S],
        do: stored_or_identity?(generated)
 
-  # It can't be read from AST, so it's safe only if a visible part of it says so
+  # It can't be read from AST, so it's safe only if visible parts say so
   defp stored_or_identity?(generated) do
-    not Regex.match?(~r/\bVIRTUAL\b/i, Macro.to_string(generated))
+    code = Macro.to_string(generated)
+
+    Regex.match?(~r/\b(STORED|PERSISTENT|PERSISTED|IDENTITY)\b/i, code) or
+      not Regex.match?(~r/\bVIRTUAL\b/i, code)
   end
 
   defp detect_check_constraint(
          {:create, location, [{:constraint, _, [table, _name, options]}]},
          new_tables
        ) do
-    if get_option(options, :validate) == false or
-         NewTables.member?(new_tables, table, [options]) do
+    if Options.get(options, :validate) == false or
+         NewTables.member?(new_tables, {:table, [], [table, options]}) do
       []
     else
       [{:check_constraint_added, Keyword.get(location, :line)}]
@@ -341,8 +349,8 @@ defmodule ExcellentMigrations.AstParser do
   defp danger_type(op) when op in @repo_delete_operations, do: :operation_delete
 
   defp detect_column_added_with_default({fun_name, location, [_, _, options]})
-       when fun_name in [:add, :add_if_not_exists] and is_list(options) do
-    case Keyword.fetch(options, :default) do
+       when fun_name in [:add, :add_if_not_exists] do
+    case options |> Options.read() |> Keyword.fetch(:default) do
       {:ok, default} -> [{default_danger_type(default), Keyword.get(location, :line)}]
       :error -> []
     end
@@ -353,6 +361,7 @@ defmodule ExcellentMigrations.AstParser do
   # A default that can't be read from AST, e.g. a module attribute, may be a volatile fragment.
   # It's marked, because then it's not safe in newer databases.
   defp default_danger_type({:fragment, _, _}), do: :column_added_with_default
+  defp default_danger_type({:fragment, _}), do: :column_added_with_default
 
   defp default_danger_type(default) do
     if literal?(default), do: :column_added_with_default, else: :column_added_with_unknown_default
@@ -372,9 +381,4 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_safety_assured(_), do: []
-
-  # Options may also be a variable, a module attribute or a function call. Their values can't be
-  # read from AST, so they are treated as not given.
-  defp get_option(options, key) when is_list(options), do: Keyword.get(options, key)
-  defp get_option(_options, _key), do: nil
 end

@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.AstParserFullDetections do
   @moduledoc false
+  alias ExcellentMigrations.Options
 
   @index_functions [:create, :create_if_not_exists, :drop, :drop_if_exists]
   @index_types [:index, :unique_index]
@@ -51,11 +52,12 @@ defmodule ExcellentMigrations.AstParserFullDetections do
          {fun_name, location, [{operation, _, [_, _, options]} | _]} = ast_part,
          acc
        )
-       when fun_name in @index_functions and operation in @index_types and is_list(options) do
-    is_concurrently? = Keyword.get(options, :concurrently, false) || acc.is_index_concurrently?
-    line = if is_concurrently?, do: Keyword.get(location, :line), else: acc.line
-
-    {ast_part, %{acc | is_index_concurrently?: is_concurrently?, line: line}}
+       when fun_name in @index_functions and operation in @index_types do
+    if Options.get(options, :concurrently) == true do
+      {ast_part, %{acc | is_index_concurrently?: true, line: Keyword.get(location, :line)}}
+    else
+      {ast_part, acc}
+    end
   end
 
   defp detect_invalid_index_concurrently_inner(

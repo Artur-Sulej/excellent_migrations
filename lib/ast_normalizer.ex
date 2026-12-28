@@ -13,16 +13,6 @@ defmodule ExcellentMigrations.AstNormalizer do
     end)
   end
 
-  # Rewrites `[a: 1] ++ opts` as `[a: 1]`, because only this part can be read from AST.
-  def read_concatenated_lists(ast) do
-    Macro.postwalk(ast, fn
-      {:++, _, [left, right]} when is_list(left) and is_list(right) -> left ++ right
-      {:++, _, [left, _right]} when is_list(left) -> left
-      {:++, _, [_left, right]} when is_list(right) -> right
-      code_part -> code_part
-    end)
-  end
-
   # Function `down` is left if it's also called from other code, because it's not only a rollback then
   def remove_down(ast) do
     ast_without_down =

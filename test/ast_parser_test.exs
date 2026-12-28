@@ -499,6 +499,8 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"'a'::text \|\| clock_timestamp()"|,
           ~S|"nextval('recipes_seq')"|,
           ~S|"now()::text -- it's\n \|\| random() -- it's"|,
+          ~S|"random/**/()"|,
+          ~S|"$$it's$$ \|\| random() \|\| $$it's$$"|,
           ~S|"losowość()"|,
           ~S|"gen$()"|,
           ~S|"random_string(10)"|,
@@ -533,7 +535,8 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"ALWAYS AS (lower(name)) #{kind}"|,
           ~S|"ALWAYS AS (lower(name))" <> " STORED"|,
           ~S|"(lower(name)) PERSISTENT"|,
-          ~S|@generated|
+          ~S|@generated|,
+          ~S|if(pg?(), do: "ALWAYS AS (a) STORED", else: "(a) VIRTUAL")|
         ] do
       ast =
         string_to_ast("""
@@ -739,6 +742,28 @@ defmodule ExcellentMigrations.AstParserTest do
         """)
 
       assert [table_renamed: 3, index_not_concurrently: 4] == AstParser.parse(ast)
+    end
+
+    test "handles a table in a variable or from a function" do
+      for table <- ["table", "recipes", "recipes_table()"] do
+        ast =
+          string_to_ast("""
+          def change do
+            create #{table}
+            rename table(:dishes), to: #{table}
+
+            alter #{table} do
+              add :uid, :uuid, default: fragment("gen_random_uuid()")
+              add :number, :identity
+            end
+          end
+          """)
+
+        dangers = AstParser.parse(ast)
+        assert {:column_added_with_default, 6} in dangers
+        assert {:column_volatile_default, 6} in dangers
+        assert {:generated_column_added, 7} in dangers
+      end
     end
 
     test "detects dangers if it is not known that the table is new" do

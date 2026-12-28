@@ -6,9 +6,7 @@ defmodule ExcellentMigrations.NewTables do
   # the function body counts. Tables created conditionally, in other functions or with
   # `create_if_not_exists` may already exist. The same applies to names that tables are renamed to.
   def find(function_body) do
-    created =
-      for {:create, _, [{:table, _, args} | _]} <- statements(function_body), do: key(args)
-
+    created = for {:create, _, [table | _]} <- statements(function_body), do: key(table)
     renamed = find_renamed(function_body)
 
     if :unknown in renamed do
@@ -18,8 +16,7 @@ defmodule ExcellentMigrations.NewTables do
     end
   end
 
-  # `options` is a list with options of a table or an index, or an empty list if there are none
-  def member?(new_tables, name, options), do: MapSet.member?(new_tables, key([name | options]))
+  def member?(new_tables, table), do: MapSet.member?(new_tables, key(table))
 
   defp statements({:__block__, _, statements}), do: statements
   defp statements(statement), do: [statement]
@@ -27,8 +24,8 @@ defmodule ExcellentMigrations.NewTables do
   defp find_renamed(function_body) do
     {_ast, renamed} =
       Macro.prewalk(function_body, [], fn
-        {:rename, _, [{:table, _, _}, [to: {:table, _, args}]]} = code_part, acc ->
-          {code_part, [key(args) | acc]}
+        {:rename, _, [_table, [to: new_table]]} = code_part, acc ->
+          {code_part, [key(new_table) | acc]}
 
         code_part, acc ->
           {code_part, acc}
@@ -37,7 +34,7 @@ defmodule ExcellentMigrations.NewTables do
     renamed
   end
 
-  defp key([name | options]) do
+  defp key({:table, _, [name | options]}) do
     with {:ok, name} <- read(name),
          {:ok, prefix} <- read_prefix(options) do
       {name, prefix}
@@ -45,6 +42,9 @@ defmodule ExcellentMigrations.NewTables do
       :error -> :unknown
     end
   end
+
+  # E.g. a variable or a function call
+  defp key(_), do: :unknown
 
   defp read_prefix([]), do: {:ok, nil}
 

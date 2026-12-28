@@ -112,6 +112,55 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              """)
   end
 
+  test "detects dangers in any kind of code" do
+    dangers = [
+      raw_sql_executed: ~s|execute("DROP TABLE recipes")|,
+      operation_insert: "Cookbook.Repo.insert!(recipe)",
+      table_dropped: "drop(table(:recipes))",
+      index_not_concurrently: "create(index(:recipes, [:name]))",
+      column_added_with_default: "alter(table(:recipes), do: add(:size, :integer, default: 1))"
+    ]
+
+    codes = [
+      "CODE",
+      "result = CODE",
+      "[1] ++ [CODE]",
+      "[1] ++ Enum.map(list, fn _ -> CODE end)",
+      "Enum.map(list, fn _ -> CODE end) ++ [1]",
+      "[1 | [CODE]]",
+      "%{key: CODE}",
+      "{1, CODE}",
+      "if condition, do: CODE, else: :ok",
+      "case x do\n  1 -> CODE\n  _ -> :ok\nend",
+      "for x <- list, do: CODE",
+      "with {:ok, _} <- CODE, do: :ok",
+      "try do\n  CODE\nrescue\n  _ -> :ok\nend",
+      "x |> then(fn _ -> CODE end)",
+      "CODE |> IO.inspect()",
+      "helper(CODE)",
+      ~s|"text \#{CODE}"|
+    ]
+
+    for {type, danger} <- dangers,
+        code <- codes,
+        function <- ["def up", "def change", "defp helper"] do
+      source_code = "#{function} do\n#{String.replace(code, "CODE", danger)}\nend"
+      assert [type] == source_code |> detect_dangers() |> Keyword.keys(), source_code
+    end
+  end
+
+  test "reports the line of the concurrent index" do
+    source_code = """
+    create index(:dumplings, [:dough], concurrently: true)
+    create index(:dumplings, [:size], name: :dumplings_size)
+    """
+
+    assert 1 ==
+             source_code
+             |> detect_dangers()
+             |> Keyword.get(:index_concurrently_without_disable_migration_lock)
+  end
+
   test "treats defaults that can't be read as unsafe for every database version" do
     source_code = """
     @random_uuid fragment("gen_random_uuid()")
@@ -381,6 +430,13 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                # excellent_migrations:safety-assured-for-next-line operation_update
                Repo.update_all(Dumpling, set: [size: 1])
                |> then(fn _ -> Repo.update_all(Recipe, set: [size: 2]) end)
+               """)
+
+      assert [column_added_with_default: 3] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line column_added_with_default
+               sizes()
+               |> then(fn _ -> alter(table(:recipes), do: add(:size, :integer, default: 1)) end)
                """)
     end
 

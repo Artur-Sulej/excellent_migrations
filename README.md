@@ -81,7 +81,13 @@ Example credo warnings:
 
 `mix excellent_migrations.check_safety`
 
-This mix task analyzes migrations and logs a warning for each danger detected.
+This mix task analyzes migrations and logs a warning for each danger detected, with a link to its
+explanation:
+
+```
+[warning] Index not concurrently in priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
+  https://github.com/Artur-Sulej/excellent_migrations/blob/v0.1.10/README.md#adding-an-index-non-concurrently
+```
 
 ### migration task
 

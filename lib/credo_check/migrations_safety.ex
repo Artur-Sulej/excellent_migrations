@@ -21,9 +21,7 @@ if Code.ensure_loaded?(Credo.Check) do
 
     @doc false
     def run(source_file, params \\ []) do
-      start_after = Application.get_env(:excellent_migrations, :start_after)
-
-      if FilesFinder.relevant_file?(source_file.filename, start_after) do
+      if FilesFinder.relevant_file?(source_file.filename) do
         detect_dangers(source_file, params)
       else
         []

@@ -894,6 +894,20 @@ Currently, this configuration applies to adding a column with a non-volatile def
 in Postgres 11+, MySQL 8.0.12+, and MariaDB 10.3.2+. Without this configuration, Excellent
 Migrations keeps reporting the operation as potentially dangerous.
 
+## Migrations folders
+
+By default, files from all folders named `migrations` are checked. The Credo check also includes
+folders with names ending with it, e.g. `data_migrations`. Set `migrations_paths` to check only the
+folders you choose:
+
+```elixir
+config :excellent_migrations, migrations_paths: ["priv/repo/migrations", "priv/repo/tenant_migrations"]
+```
+
+It applies to the mix tasks and to the Credo check. Nested folders are checked too. In an umbrella
+project `priv/repo/migrations` matches this folder in every app. For Credo, remember to include the
+folders in your `.credo.exs` file.
+
 ## Existing migrations
 
 To skip analyzing migrations that were created before adding this package, set timestamp from the

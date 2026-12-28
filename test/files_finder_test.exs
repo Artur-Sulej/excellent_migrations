@@ -1,0 +1,61 @@
+defmodule ExcellentMigrations.FilesFinderTest do
+  use ExUnit.Case, async: true
+  alias ExcellentMigrations.FilesFinder
+
+  @migration "20191026103002_execute_raw_sql.exs"
+
+  describe "get_migrations_paths/1" do
+    test "finds migrations in configured folders" do
+      expected = Path.wildcard("test/example_migrations/*.exs")
+      assert "test/example_migrations/#{@migration}" in expected
+
+      for folder <- [
+            "test/example_migrations",
+            "./test/example_migrations/",
+            "example_migrations",
+            Path.expand("test/example_migrations")
+          ] do
+        assert expected == FilesFinder.get_migrations_paths(migrations_paths: [folder])
+      end
+    end
+
+    test "finds migrations in nested folders" do
+      paths = FilesFinder.get_migrations_paths(migrations_paths: ["test"])
+      assert "test/example_migrations/#{@migration}" in paths
+    end
+
+    test "does not match a part of a folder name" do
+      assert [] == FilesFinder.get_migrations_paths(migrations_paths: ["migrations"])
+    end
+  end
+
+  describe "relevant_file?/2" do
+    test "by default accepts files from migrations folders" do
+      assert FilesFinder.relevant_file?("priv/repo/migrations/#{@migration}", [])
+      assert FilesFinder.relevant_file?("apps/cookbook/priv/repo/migrations/#{@migration}", [])
+      refute FilesFinder.relevant_file?("priv/repo/seeds/#{@migration}", [])
+    end
+
+    test "accepts only files from configured folders" do
+      config = [migrations_paths: ["priv/repo/migrations", "priv/tenants/"]]
+
+      assert FilesFinder.relevant_file?("priv/repo/migrations/#{@migration}", config)
+      assert FilesFinder.relevant_file?("priv/repo/migrations/2019/#{@migration}", config)
+      assert FilesFinder.relevant_file?("apps/cookbook/priv/tenants/#{@migration}", config)
+      refute FilesFinder.relevant_file?("priv/data_migrations/#{@migration}", config)
+      refute FilesFinder.relevant_file?("priv/other_repo/migrations/#{@migration}", config)
+    end
+
+    test "rejects files from dependencies" do
+      for config <- [[], [migrations_paths: ["priv/repo/migrations"]]] do
+        refute FilesFinder.relevant_file?("deps/oban/priv/repo/migrations/#{@migration}", config)
+        refute FilesFinder.relevant_file?("_build/dev/priv/repo/migrations/#{@migration}", config)
+
+        refute FilesFinder.relevant_file?(
+                 "a/deps/oban/priv/repo/migrations/#{@migration}",
+                 config
+               )
+      end
+    end
+  end
+end

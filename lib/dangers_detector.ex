@@ -82,16 +82,10 @@ defmodule ExcellentMigrations.DangersDetector do
   def detect_dangers(ast, source_code, opts \\ []) do
     config = :excellent_migrations |> Application.get_all_env() |> Keyword.merge(opts)
 
-    full_ast = AstNormalizer.expand_pipes(ast)
-    ast = if config[:check_down], do: full_ast, else: AstNormalizer.remove_down(full_ast)
-
     parsed_dangers =
-      [
-        AstParser.parse(ast),
-        AstParserFullDetections.parse(ast),
-        ReversibilityParser.parse(full_ast)
-      ]
-      |> Enum.concat()
+      ast
+      |> AstNormalizer.expand_pipes()
+      |> parse_dangers(config)
       |> DatabaseConfig.reject_safe_operations(config[:database])
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
@@ -104,6 +98,21 @@ defmodule ExcellentMigrations.DangersDetector do
       skipped_types,
       start_lines
     )
+  end
+
+  defp parse_dangers(ast, config) do
+    {ast_without_down, down} = AstNormalizer.split_down(ast)
+
+    dangers_in_file =
+      if config[:check_down] do
+        # Parsed separately, because e.g. a table created in `down` is not new in `up`
+        AstParser.parse(ast_without_down) ++
+          AstParser.parse(down) ++ AstParserFullDetections.parse(ast)
+      else
+        AstParser.parse(ast_without_down) ++ AstParserFullDetections.parse(ast_without_down)
+      end
+
+    dangers_in_file ++ ReversibilityParser.parse(ast)
   end
 
   defp disabled_optional_types(config) do

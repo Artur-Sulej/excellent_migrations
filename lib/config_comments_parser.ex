@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.ConfigCommentsParser do
   @moduledoc false
+  require Logger
 
   def parse(source_code) do
     {:ok, stream} = StringIO.open(source_code)
@@ -24,6 +25,11 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
 
   defp get_safety_assured({"safety-assured-for-next-line" <> types, line}) do
     build_safe_types(types, line)
+  end
+
+  defp get_safety_assured({comment, line}) do
+    Logger.warning("Unknown config comment in line #{line}: #{String.trim(comment)}")
+    []
   end
 
   defp build_safe_types(types, line) do

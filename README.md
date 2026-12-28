@@ -101,7 +101,7 @@ run `mix ecto.migrate`. If there are any, it will log errors and stop.
 You can also use it in code. To do so, you need to get source code and AST of your migration file,
 e.g. via `File.read!/1`
 and [`Code.string_to_quoted/2`](https://hexdocs.pm/elixir/1.12/Code.html#string_to_quoted/2). Then
-pass them to `ExcellentMigrations.DangersDetector.detect_dangers(ast)`. It will return a keyword
+pass them to `ExcellentMigrations.DangersDetector.detect_dangers(ast, source_code)`. It will return a keyword
 list containing danger types and lines where they were detected.
 
 ## Checks

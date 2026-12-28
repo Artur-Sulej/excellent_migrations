@@ -11,11 +11,22 @@ defmodule ExcellentMigrations.DatabaseConfig do
     }
   }
 
-  def reject_safe_operations(dangers, nil), do: dangers
+  def reject_safe_operations(dangers, nil), do: name_unknown_defaults(dangers)
 
   def reject_safe_operations(dangers, database) do
     {engine, version} = parse(database)
-    Enum.reject(dangers, fn {danger_type, _line} -> safe?(danger_type, engine, version) end)
+
+    dangers
+    |> Enum.reject(fn {danger_type, _line} -> safe?(danger_type, engine, version) end)
+    |> name_unknown_defaults()
+  end
+
+  # They are marked by `AstParser` only to not treat them as safe
+  defp name_unknown_defaults(dangers) do
+    Enum.map(dangers, fn
+      {:column_added_with_unknown_default, line} -> {:column_added_with_default, line}
+      danger -> danger
+    end)
   end
 
   defp safe?(danger_type, engine, version) do

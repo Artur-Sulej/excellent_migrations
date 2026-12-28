@@ -85,6 +85,7 @@ defmodule ExcellentMigrations.DangersDetector do
     parsed_dangers =
       ast
       |> AstNormalizer.expand_pipes()
+      |> AstNormalizer.read_concatenated_lists()
       |> parse_dangers(config)
       |> DatabaseConfig.reject_safe_operations(config[:database])
 

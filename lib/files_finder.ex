@@ -15,7 +15,7 @@ defmodule ExcellentMigrations.FilesFinder do
     !String.starts_with?(path, ["deps/", "_build/"]) &&
       !String.contains?(path, ["/deps/", "/_build/"]) &&
       in_migrations_folder?(path, config[:migrations_paths]) &&
-      migration_timestamp(path) > config[:start_after]
+      created_after?(path, config[:start_after])
   end
 
   defp wildcards(nil), do: ["**/migrations/*.exs"]
@@ -45,10 +45,14 @@ defmodule ExcellentMigrations.FilesFinder do
     |> Path.join()
   end
 
-  defp migration_timestamp(path) do
-    path
-    |> Path.basename()
-    |> String.split("_")
-    |> hd()
+  defp created_after?(_path, nil), do: true
+
+  # Strings are compared, so `start_after` can also be shorter than a timestamp, e.g. "20191026".
+  # Files without a timestamp are not migrations and Ecto doesn't run them.
+  defp created_after?(path, start_after) do
+    case Regex.run(~r/^\d+(?=_)/, Path.basename(path)) do
+      [timestamp] -> timestamp > start_after
+      nil -> false
+    end
   end
 end

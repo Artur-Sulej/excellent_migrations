@@ -60,4 +60,15 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              index_concurrently_without_disable_ddl_transaction: 4
            ] == DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
+
+  test "does not crash on pipelines with a target that is not a call" do
+    source_code = """
+    :dumplings |> 1
+    :dumplings |> &index/1
+    :dumplings |> table() |> drop
+    """
+
+    assert [table_dropped: 3] ==
+             DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
+  end
 end

@@ -445,6 +445,30 @@ defmodule ExcellentMigrations.AstParserTest do
     end
   end
 
+  test "detects serial column added" do
+    ast =
+      string_to_ast("""
+      alter table(:recipes) do
+        add :number, :serial
+        add :number2, :bigserial, null: false
+        add_if_not_exists :number3, :smallserial
+        add :number4, :integer
+      end
+      """)
+
+    ast_create_empty_table =
+      string_to_ast("""
+      create table(:recipes, primary_key: false) do
+        add :id, :bigserial, primary_key: true
+      end
+      """)
+
+    assert [column_volatile_default: 2, column_volatile_default: 3, column_volatile_default: 4] ==
+             AstParser.parse(ast)
+
+    assert [] == AstParser.parse(ast_create_empty_table)
+  end
+
   test "detects volatile default inside of other expressions" do
     for sql <- [
           ~S|"gen_random_uuid()"|,

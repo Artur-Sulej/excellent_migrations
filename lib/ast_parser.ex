@@ -7,6 +7,8 @@ defmodule ExcellentMigrations.AstParser do
 
   @reference_functions [:add, :add_if_not_exists, :modify]
 
+  @serial_types [:smallserial, :serial, :bigserial]
+
   # They return the same value for all rows, so Postgres doesn't have to rewrite the table
   @stable_sql_functions ~w(
     cast current_time current_timestamp date_trunc localtime localtimestamp now
@@ -136,6 +138,12 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_column_volatile_default(_), do: []
+
+  # It's an integer column with a default taken from a sequence
+  defp detect_volatile_default_on_add_in_alter({fun_name, location, [_, type | _]})
+       when fun_name in [:add, :add_if_not_exists] and type in @serial_types do
+    [{:column_volatile_default, Keyword.get(location, :line)}]
+  end
 
   defp detect_volatile_default_on_add_in_alter({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] and is_list(options) do

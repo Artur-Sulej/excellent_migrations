@@ -354,6 +354,8 @@ To avoid a potentially lengthy update operation, particularly if you intend to f
 
 Also creating a new table with column with volatile default is safe, because it does not contain any records.
 
+Columns with type `:serial` or `:bigserial` have a volatile default too, because it's taken from a sequence.
+
 Defaults that are the same for all rows, e.g. `now()`, `CURRENT_TIMESTAMP` or `'{}'::jsonb`, are not volatile, so they are not reported by this check.
 
 ---

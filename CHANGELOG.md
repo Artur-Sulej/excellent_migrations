@@ -16,6 +16,8 @@
 - Detect fragment defaults when column operations have additional options or share an alter block
 - Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
 - Detect references added with `add_if_not_exists`
+- Detect indexes with many columns added with `create_if_not_exists`
+- Detect indexes dropped with a `:mode`, e.g. `drop index(:recipes, [:cuisine]), mode: :cascade`
 - Files without a timestamp, e.g. `migrations/helpers.exs`, are no longer checked if `start_after` is set
 - Comment `safety-assured-for-next-line` now works above a pipeline spanning multiple lines
 

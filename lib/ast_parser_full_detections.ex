@@ -48,7 +48,7 @@ defmodule ExcellentMigrations.AstParserFullDetections do
   end
 
   defp detect_invalid_index_concurrently_inner(
-         {fun_name, location, [{operation, _, [_, _, options]}]} = ast_part,
+         {fun_name, location, [{operation, _, [_, _, options]} | _]} = ast_part,
          acc
        )
        when fun_name in @index_functions and operation in @index_types and is_list(options) do

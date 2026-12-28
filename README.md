@@ -104,6 +104,7 @@ Potentially dangerous operations:
 
 - [Adding a check constraint](#adding-a-check-constraint)
 - [Adding a column with a default value](#adding-a-column-with-a-default-value)
+- [Adding a generated column](#adding-a-generated-column)
 - [Adding a reference or foreign key](#adding-a-reference-or-foreign-key)
 - [Backfilling data](#backfilling-data)
 - [Changing the type of a column](#changing-the-type-of-a-column)
@@ -230,6 +231,44 @@ schema "recipes" do
 + field :favourite, :boolean, default: false
 end
 ```
+
+---
+
+### Adding a generated column
+
+Adding a stored generated column or an identity column to an existing table causes the table to be rewritten, because the value has to be saved in every row. During this time, reads and writes are blocked in Postgres.
+
+**BAD ❌**
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :slug, :text, generated: "ALWAYS AS (lower(name)) STORED"
+    add :number, :integer, generated: "BY DEFAULT AS IDENTITY"
+    add :position, :identity
+  end
+end
+```
+
+**GOOD ✅**
+
+In Postgres 18+ and in MySQL use a virtual generated column. It's computed when it's read, so the table is not rewritten.
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :slug, :text, generated: "ALWAYS AS (lower(name)) VIRTUAL"
+  end
+end
+```
+
+Otherwise, take a phased approach:
+
+1. Add a regular column
+1. In application code or in a trigger, write to the new column
+1. [Backfill](#backfilling-data) existing rows
+
+Creating a new table with such columns is safe, because it does not contain any records.
 
 ---
 
@@ -814,6 +853,7 @@ Possible operation types are:
 * `column_renamed`
 * `column_type_changed`
 * `column_volatile_default`
+* `generated_column_added`
 * `index_concurrently_without_disable_ddl_transaction`
 * `index_concurrently_without_disable_migration_lock`
 * `index_not_concurrently`

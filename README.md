@@ -134,6 +134,7 @@ Best practices:
 [Optional checks](#optional-checks), turned off by default:
 
 - [Adding a `string` column](#adding-a-string-column)
+- [Dropping an index](#dropping-an-index)
 
 You can also [disable specific checks](#disable-checks).
 
@@ -846,6 +847,47 @@ end
 
 ---
 
+### Dropping an index
+
+This check is [optional](#optional-checks).
+
+Queries that rely on the dropped index become slow. If the index is replaced with a new one, there may be a period when neither of them exists.
+
+**BAD ❌**
+
+```elixir
+def change do
+  drop index("recipes", [:cookbook_id])
+  create index("recipes", [:cookbook_id, :cuisine])
+end
+```
+
+**GOOD ✅**
+
+Create the new index first:
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  create index("recipes", [:cookbook_id, :cuisine], concurrently: true)
+end
+```
+
+Check that your queries use the new index, e.g. with `EXPLAIN ANALYZE`. Then drop the old one in another migration:
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  drop index("recipes", [:cookbook_id], concurrently: true)
+end
+```
+
+---
+
 ## Assuring safety
 
 To mark an operation in a migration as safe use config comment. It will be ignored during analysis.
@@ -897,6 +939,7 @@ Possible operation types are:
 * `generated_column_added`
 * `index_concurrently_without_disable_ddl_transaction`
 * `index_concurrently_without_disable_migration_lock`
+* `index_dropped`
 * `index_not_concurrently`
 * `json_column_added`
 * `many_columns_index`
@@ -922,7 +965,7 @@ config :excellent_migrations, skip_checks: [:raw_sql_executed, :not_null_added]
 Some checks are a matter of preference, so they are turned off by default. Turn them on with:
 
 ```elixir
-config :excellent_migrations, enable_checks: [:string_column_added]
+config :excellent_migrations, enable_checks: [:string_column_added, :index_dropped]
 ```
 
 ## Checking `down`

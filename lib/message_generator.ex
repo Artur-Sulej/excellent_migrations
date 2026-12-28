@@ -17,6 +17,7 @@ defmodule ExcellentMigrations.MessageGenerator do
       "adding-an-index-concurrently-without-disabling-lock-or-transaction",
     index_concurrently_without_disable_migration_lock:
       "adding-an-index-concurrently-without-disabling-lock-or-transaction",
+    index_dropped: "dropping-an-index",
     index_not_concurrently: "adding-an-index-non-concurrently",
     json_column_added: "adding-a-json-column",
     many_columns_index: "keeping-non-unique-indexes-to-three-columns-or-less",

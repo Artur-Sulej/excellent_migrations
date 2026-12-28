@@ -130,8 +130,8 @@ defmodule ExcellentMigrations.AstParserTest do
     ast1 = string_to_ast("drop index(:recipes, [:cuisine]), mode: :cascade")
     ast2 = string_to_ast("drop index(:recipes, [:cuisine], concurrently: true), mode: :cascade")
 
-    assert [index_not_concurrently: 1] == AstParser.parse(ast1)
-    assert [] == AstParser.parse(ast2)
+    assert [index_not_concurrently: 1, index_dropped: 1] == AstParser.parse(ast1)
+    assert [index_dropped: 1] == AstParser.parse(ast2)
   end
 
   test "detects many columns in index created if not exists" do

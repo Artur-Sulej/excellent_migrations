@@ -27,6 +27,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :generated_column_added
           | :index_concurrently_without_disable_ddl_transaction
           | :index_concurrently_without_disable_migration_lock
+          | :index_dropped
           | :index_not_concurrently
           | :json_column_added
           | :many_columns_index
@@ -42,7 +43,7 @@ defmodule ExcellentMigrations.DangersDetector do
   @type line :: integer
 
   # Reported only if they are listed in `enable_checks`
-  @optional_types [:string_column_added]
+  @optional_types [:index_dropped, :string_column_added]
 
   @doc """
   Traverses `ast` and finds potentially dangerous database operations. Returns keyword list

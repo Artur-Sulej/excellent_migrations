@@ -187,6 +187,28 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                detect_dangers(@source_code, enable_checks: [:string_column_added])
     end
 
+    test "detect indexes dropped" do
+      source_code = """
+      def up do
+        drop index(:dumplings, [:dough], concurrently: true)
+        drop_if_exists unique_index(:dumplings, [:size], concurrently: true), mode: :cascade
+        create index(:dumplings, [:name], concurrently: true)
+      end
+
+      def down do
+        drop index(:dumplings, [:name], concurrently: true)
+      end
+
+      @disable_ddl_transaction true
+      @disable_migration_lock true
+      """
+
+      assert [] == detect_dangers(source_code)
+
+      assert [index_dropped: 2, index_dropped: 3] ==
+               detect_dangers(source_code, enable_checks: [:index_dropped])
+    end
+
     test "can be skipped" do
       config = [enable_checks: [:string_column_added], skip_checks: [:string_column_added]]
       assert [] == detect_dangers(@source_code, config)

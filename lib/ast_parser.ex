@@ -40,6 +40,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_dangers(code_part, new_tables) do
     detect_index_not_concurrently(code_part, new_tables) ++
+      detect_index_dropped(code_part) ++
       detect_many_columns_index(code_part) ++
       detect_raw_sql(code_part) ++
       detect_safety_assured(code_part) ++
@@ -72,6 +73,13 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_index_not_concurrently(_, _), do: []
+
+  defp detect_index_dropped({fun_name, location, [{operation, _, _} | _]})
+       when fun_name in [:drop, :drop_if_exists] and operation in @index_types do
+    [{:index_dropped, Keyword.get(location, :line)}]
+  end
+
+  defp detect_index_dropped(_), do: []
 
   defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns | options]}]})
        when fun_name in [:create, :create_if_not_exists] and is_list(columns) do

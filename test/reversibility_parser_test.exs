@@ -55,17 +55,35 @@ defmodule ExcellentMigrations.ReversibilityParserTest do
   end
 
   test "checks each module separately" do
-    assert [migration_not_reversible: 7] ==
+    assert [migration_not_reversible: 9] ==
              parse("""
              defmodule CreateRecipes do
+               use Ecto.Migration
                def up, do: create(table(:recipes))
                def down, do: drop(table(:recipes))
              end
 
              defmodule DropDishes do
+               use Ecto.Migration
                def change, do: drop(table(:dishes))
              end
              """)
+  end
+
+  test "ignores functions of nested helper modules" do
+    source_code = fn operation, helper ->
+      """
+      defmodule Recipes do
+        use Ecto.Migration
+        defmodule Helper, do: #{helper}
+        def change, do: #{operation}
+      end
+      """
+    end
+
+    execute = ~s|execute("DROP TABLE recipes")|
+    assert [migration_not_reversible: 4] == parse(source_code.(execute, "def(down, do: :ok)"))
+    assert [] == parse(source_code.("create(table(:recipes))", "def(up, do: :ok)"))
   end
 
   test "does not detect anything in code without migration functions" do

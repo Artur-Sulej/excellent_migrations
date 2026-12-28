@@ -3,12 +3,17 @@ defmodule ExcellentMigrations.NewTables do
 
   # Tables created in the migration have no records and nobody uses them yet, so e.g. adding an
   # index to them is safe. Tables from `create_if_not_exists` may already exist, so they don't count.
-  # The same applies to names that other tables are renamed to.
+  # The same applies to tables created conditionally and to names that other tables are renamed to.
+  @conditions [:if, :unless, :case, :cond, :with, :&&, :||, :and, :or]
+
   def find(ast) do
     {_ast, {created, renamed}} =
       Macro.prewalk(ast, {MapSet.new(), MapSet.new()}, fn
         {:create, _, [{:table, _, [name | options]} | _]} = code_part, {created, renamed} ->
           {code_part, {MapSet.put(created, key(name, options)), renamed}}
+
+        {condition, _, [_ | _]}, acc when condition in @conditions ->
+          {nil, acc}
 
         {:rename, _, [_, [to: {:table, _, [name | options]}]]} = code_part, {created, renamed} ->
           {code_part, {created, MapSet.put(renamed, key(name, options))}}

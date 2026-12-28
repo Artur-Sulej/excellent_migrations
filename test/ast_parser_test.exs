@@ -691,6 +691,18 @@ defmodule ExcellentMigrations.AstParserTest do
                AstParser.parse(ast)
     end
 
+    test "detects dangers in tables created conditionally" do
+      for condition <- [
+            "unless table_exists?(), do: create(table(:recipes))",
+            "table_exists?() || create(table(:recipes))",
+            "case table_exists?() do\n  false -> create(table(:recipes))\nend",
+            "if new?() do\n  create table(:recipes)\nend"
+          ] do
+        ast = string_to_ast("create index(:recipes, [:name])\n" <> condition)
+        assert [index_not_concurrently: 1] == AstParser.parse(ast), condition
+      end
+    end
+
     test "detects dangers if it is not known that the table is new" do
       ast =
         string_to_ast("""

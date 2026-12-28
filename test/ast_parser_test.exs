@@ -370,26 +370,17 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [] == AstParser.parse(create_table)
   end
 
-  test "detects column default changed to volatile" do
-    ast_without_other_options =
+  test "does not detect volatile default when modifying a column" do
+    ast =
       string_to_ast("""
       alter table("recipes") do
         modify(:boiling_minutes, :integer, default: fragment("random()"))
+        modify(:cooling_minutes, :integer, null: false, default: fragment("random()"))
       end
       """)
 
-    ast_with_other_options =
-      string_to_ast("""
-      alter table("recipes") do
-        modify(:boiling_minutes, :integer, null: false, default: fragment("random()"))
-      end
-      """)
-
-    assert [column_volatile_default: 2, column_type_changed: 2] ==
-             AstParser.parse(ast_without_other_options)
-
-    assert [column_volatile_default: 2, column_type_changed: 2, not_null_added: 2] ==
-             AstParser.parse(ast_with_other_options)
+    assert [column_type_changed: 2, column_type_changed: 3, not_null_added: 3] ==
+             AstParser.parse(ast)
   end
 
   test "detects column added with volatile default" do

@@ -337,18 +337,6 @@ If the default value is volatile (e.g., `clock_timestamp()`, `uuid_generate_v4()
 
 **BAD ❌**
 
-Adding volatile default to column:
-
-```elixir
-def change do
-  alter table(:recipes) do
-    modify(:identifier, :uuid, default: fragment("uuid_generate_v4()"))
-  end
-end
-```
-
-Adding column with volatile default:
-
 ```elixir
 def change do
   alter table(:recipes) do
@@ -362,7 +350,7 @@ end
 To avoid a potentially lengthy update operation, particularly if you intend to fill the column with mostly nondefault values anyway, it may be preferable to:
 1. add the column with no default
 1. insert the correct values using `UPDATE` query
-1. only then add any desired default
+1. only then add any desired default. It's safe, because it doesn't change existing rows
 
 Also creating a new table with column with volatile default is safe, because it does not contain any records.
 

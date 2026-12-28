@@ -9,6 +9,9 @@
 - Config option `migrations_paths` to choose which folders are checked
 - Messages logged by mix tasks have a link to the explanation of the danger
 
+### Changed
+- Function `down` is no longer checked. It can be turned on with config option `check_down: true`
+
 ### Fixed
 - Defaults that are the same for all rows, e.g. `fragment("now()")`, are no longer reported as volatile
 - Volatile default is no longer reported when modifying a column, because it doesn't change existing rows

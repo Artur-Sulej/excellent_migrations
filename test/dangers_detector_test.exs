@@ -342,6 +342,15 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                """)
     end
 
+    test "leaves dangers from code nested in one line" do
+      assert [operation_update: 3] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line operation_update
+               Repo.update_all(Dumpling, set: [size: 1])
+               |> then(fn _ -> Repo.update_all(Recipe, set: [size: 2]) end)
+               """)
+    end
+
     test "leaves dangers of other types, from other pipelines and from nested code" do
       assert [index_not_concurrently: 4, index_not_concurrently: 8, raw_sql_executed: 13] ==
                detect_dangers("""

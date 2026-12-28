@@ -23,14 +23,26 @@ defmodule ExcellentMigrations.AstNormalizer do
     end)
   end
 
-  # Returns AST without functions `down` and a list with AST of these functions
-  def split_down(ast) do
-    Macro.prewalk(ast, [], fn
-      {:def, meta, [{:down, _, args} | _]} = down, acc when args in [nil, []] ->
-        {{:__block__, meta, []}, acc ++ [down]}
+  # Function `down` is left if it's also called from other code, because it's not only a rollback then
+  def remove_down(ast) do
+    ast_without_down =
+      Macro.prewalk(ast, fn
+        {:def, meta, [{:down, _, args} | _]} when args in [nil, []] -> {:__block__, meta, []}
+        code_part -> code_part
+      end)
 
-      code_part, acc ->
-        {code_part, acc}
-    end)
+    if calls_down?(ast_without_down), do: ast, else: ast_without_down
+  end
+
+  defp calls_down?(ast) do
+    {_ast, calls?} =
+      Macro.prewalk(ast, false, fn
+        {:def, _, [{:down, _, _} | body]}, acc -> {body, acc}
+        {:down, _, _} = call, _acc -> {call, true}
+        {:., _, [_, :down]} = call, _acc -> {call, true}
+        code_part, acc -> {code_part, acc}
+      end)
+
+    calls?
   end
 end

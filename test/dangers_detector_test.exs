@@ -41,8 +41,29 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [table_dropped: 2, raw_sql_executed: 7] ==
              DangersDetector.detect_dangers(ast, source_code)
 
-    assert [table_dropped: 2, raw_sql_executed: 7, raw_sql_executed: 5] ==
+    assert [table_dropped: 2, raw_sql_executed: 5, raw_sql_executed: 7] ==
              DangersDetector.detect_dangers(ast, source_code, check_down: true)
+  end
+
+  test "checks function down if it's called from other code" do
+    assert [raw_sql_executed: 2] ==
+             detect_dangers("""
+             defmodule Helper do
+               def down, do: execute("DROP TABLE dumplings")
+             end
+
+             def up, do: Helper.down()
+             def down, do: :ok
+             """)
+
+    assert [table_dropped: 2] ==
+             detect_dangers("def up, do: down()\ndef down, do: drop(table(:dumplings))")
+
+    assert [] ==
+             detect_dangers("""
+             def up, do: Oban.Migration.up(version: 12)
+             def down, do: Oban.Migration.down(version: 1)
+             """)
   end
 
   test "checks up and down separately" do
@@ -232,6 +253,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       add :dough, :string, null: false
       add :country_code, :string, size: 2
       add :description, :text
+      add :tags, {:array, :string}
     end
 
     alter table(:recipes) do
@@ -244,8 +266,12 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     end
 
     test "detect string columns added" do
-      assert [string_column_added: 2, string_column_added: 3, string_column_added: 9] ==
-               detect_dangers(@source_code, enable_checks: [:string_column_added])
+      assert [
+               string_column_added: 2,
+               string_column_added: 3,
+               string_column_added: 6,
+               string_column_added: 10
+             ] == detect_dangers(@source_code, enable_checks: [:string_column_added])
     end
 
     test "detect indexes dropped" do
@@ -270,14 +296,21 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                detect_dangers(source_code, enable_checks: [:index_dropped])
     end
 
+    test "can be repeated" do
+      config = [enable_checks: [:string_column_added, :string_column_added]]
+      assert [_, _, _, _] = detect_dangers(@source_code, config)
+    end
+
     test "can be skipped" do
       config = [enable_checks: [:string_column_added], skip_checks: [:string_column_added]]
       assert [] == detect_dangers(@source_code, config)
     end
 
     test "raise if they are unknown" do
-      assert_raise ArgumentError, ~r/unknown :enable_checks.*\[:typo\]/, fn ->
-        detect_dangers(@source_code, enable_checks: [:typo])
+      for enabled <- [[:typo], [:index_dropped, :typo], :index_dropped] do
+        assert_raise ArgumentError, ~r/invalid :enable_checks/, fn ->
+          detect_dangers(@source_code, enable_checks: enabled)
+        end
       end
     end
   end

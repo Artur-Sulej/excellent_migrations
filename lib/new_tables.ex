@@ -1,34 +1,43 @@
 defmodule ExcellentMigrations.NewTables do
   @moduledoc false
 
-  # Tables created in the migration have no records and nobody uses them yet, so e.g. adding an
-  # index to them is safe. Tables from `create_if_not_exists` may already exist, so they don't count.
-  # The same applies to tables created conditionally and to names that other tables are renamed to.
-  @conditions [:if, :unless, :case, :cond, :with, :&&, :||, :and, :or]
+  # Tables created in a function have no records and nobody uses them yet, so e.g. adding an index
+  # to them is safe. The code must be sure that the table is new, so only `create table` directly in
+  # the function body counts. Tables created conditionally, in other functions or with
+  # `create_if_not_exists` may already exist. The same applies to names that tables are renamed to.
+  def find(function_body) do
+    created =
+      for {:create, _, [{:table, _, args} | _]} <- statements(function_body), do: key(args)
 
-  def find(ast) do
-    {_ast, {created, renamed}} =
-      Macro.prewalk(ast, {MapSet.new(), MapSet.new()}, fn
-        {:create, _, [{:table, _, [name | options]} | _]} = code_part, {created, renamed} ->
-          {code_part, {MapSet.put(created, key(name, options)), renamed}}
+    renamed = find_renamed(function_body)
 
-        {condition, _, [_ | _]}, acc when condition in @conditions ->
-          {nil, acc}
+    if :unknown in renamed do
+      MapSet.new()
+    else
+      created |> MapSet.new() |> MapSet.difference(MapSet.new(renamed)) |> MapSet.delete(:unknown)
+    end
+  end
 
-        {:rename, _, [_, [to: {:table, _, [name | options]}]]} = code_part, {created, renamed} ->
-          {code_part, {created, MapSet.put(renamed, key(name, options))}}
+  # `options` is a list with options of a table or an index, or an empty list if there are none
+  def member?(new_tables, name, options), do: MapSet.member?(new_tables, key([name | options]))
+
+  defp statements({:__block__, _, statements}), do: statements
+  defp statements(statement), do: [statement]
+
+  defp find_renamed(function_body) do
+    {_ast, renamed} =
+      Macro.prewalk(function_body, [], fn
+        {:rename, _, [{:table, _, _}, [to: {:table, _, args}]]} = code_part, acc ->
+          {code_part, [key(args) | acc]}
 
         code_part, acc ->
           {code_part, acc}
       end)
 
-    created |> MapSet.difference(renamed) |> MapSet.delete(:unknown)
+    renamed
   end
 
-  # `options` is a list with options of a table or an index, or an empty list if there are none
-  def member?(new_tables, name, options), do: MapSet.member?(new_tables, key(name, options))
-
-  defp key(name, options) do
+  defp key([name | options]) do
     with {:ok, name} <- read(name),
          {:ok, prefix} <- read_prefix(options) do
       {name, prefix}

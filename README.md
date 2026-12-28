@@ -115,7 +115,7 @@ Potentially dangerous operations:
 - [Backfilling data](#backfilling-data)
 - [Changing the type of a column](#changing-the-type-of-a-column)
 - [Column with volatile default](#column-with-volatile-default)
-- [Executing SQL directly](#executing-SQL-directly)
+- [Executing SQL directly](#executing-sql-directly)
 - [Removing a column](#removing-a-column)
 - [Renaming a column](#renaming-a-column)
 - [Renaming a table](#renaming-a-table)
@@ -269,7 +269,11 @@ In Postgres 18+ and in MySQL use a virtual generated column. It's computed when 
 ```elixir
 def change do
   alter table("recipes") do
+    # Postgres 18+
     add :slug, :text, generated: "ALWAYS AS (lower(name)) VIRTUAL"
+
+    # MySQL, Ecto adds "AS" itself
+    add :slug, :string, generated: "(lower(name)) VIRTUAL"
   end
 end
 ```
@@ -1026,12 +1030,13 @@ config :excellent_migrations,
 The version can contain a major version (`"11"`), major and minor versions (`"8.0"`), or a full
 version (`"8.0.12"`). When minor or patch versions are omitted, Excellent Migrations assumes the
 newest version within the configured major or major and minor version. You can also paste the version
-reported by the database, e.g. `"16.4 (Debian 16.4-1)"`. Supported engines are `:postgres`, `:mysql`,
-and `:mariadb`.
+reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres.
+Supported engines are `:postgres`, `:mysql`, and `:mariadb`.
 
 Currently, this configuration applies to adding a column with a non-volatile default. This is safe
 in Postgres 11+, MySQL 8.0.12+, and MariaDB 10.3.2+. Without this configuration, Excellent
-Migrations keeps reporting the operation as potentially dangerous.
+Migrations keeps reporting the operation as potentially dangerous. Defaults that can't be read from
+the code, e.g. `default: @default`, are always reported, because they may be volatile.
 
 ## Migrations folders
 

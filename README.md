@@ -745,6 +745,12 @@ defmodule Cookbook.AddIndex do
 end
 ```
 
+If your repo uses advisory locks (`config :cookbook, Cookbook.Repo, migration_lock: :pg_advisory_lock`), `@disable_migration_lock` is not needed. Turn this check off then:
+
+```elixir
+config :excellent_migrations, skip_checks: [:index_concurrently_without_disable_migration_lock]
+```
+
 ---
 
 ### Adding a `json` column

@@ -2,12 +2,14 @@ defmodule ExcellentMigrations.DangersFilter do
   @moduledoc false
   require Logger
 
-  def filter_dangers(dangers, safety_assured, skipped_types) do
+  # A danger in a multi-line pipeline is reported in the line of the dangerous call. `start_lines`
+  # maps it to the first line of the pipeline, so that a comment above the pipeline works too.
+  def filter_dangers(dangers, safety_assured, skipped_types, start_lines \\ %{}) do
     dangers
     |> reject_by_safety_assured_attributes()
     |> delete_safety_assured_attributes()
     |> reject_types(skipped_types)
-    |> reject_by_safety_assured_comments(safety_assured)
+    |> reject_by_safety_assured_comments(safety_assured, start_lines)
   end
 
   defp reject_by_safety_assured_attributes(dangers) do
@@ -29,7 +31,7 @@ defmodule ExcellentMigrations.DangersFilter do
     end
   end
 
-  defp reject_by_safety_assured_comments(dangers, safety_assured) do
+  defp reject_by_safety_assured_comments(dangers, safety_assured, start_lines) do
     safety_assured = advance_config_comments_to_skip_others(safety_assured)
 
     Enum.reduce(safety_assured, dangers, fn
@@ -39,9 +41,8 @@ defmodule ExcellentMigrations.DangersFilter do
       {safe_type, comment_line}, dangers_acc ->
         target_line = comment_line + 1
 
-        Enum.reject(dangers_acc, fn
-          {^safe_type, ^target_line} -> true
-          _ -> false
+        Enum.reject(dangers_acc, fn {type, line} ->
+          type == safe_type and target_line in [line, Map.get(start_lines, line)]
         end)
     end)
   end

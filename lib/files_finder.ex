@@ -1,12 +1,12 @@
 defmodule ExcellentMigrations.FilesFinder do
   @moduledoc false
+  require Logger
 
   # Both functions take config as an argument, so that tests don't have to change application env.
 
   def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
     config[:migrations_paths]
-    |> wildcards()
-    |> Enum.flat_map(&Path.wildcard/1)
+    |> find_files()
     |> Enum.uniq()
     |> Enum.filter(&relevant_file?(&1, config))
   end
@@ -19,12 +19,18 @@ defmodule ExcellentMigrations.FilesFinder do
   end
 
   # Ecto runs migrations from nested folders too
-  defp wildcards(nil), do: ["**/migrations/**/*.exs"]
+  defp find_files(nil), do: Path.wildcard("**/migrations/**/*.exs")
+  defp find_files(folders), do: Enum.flat_map(folders, &find_files_in_folder/1)
 
-  defp wildcards(folders) do
-    for folder <- folders, prefix <- ["", "**/"] do
-      prefix <> normalize(folder) <> "/**/*.exs"
+  defp find_files_in_folder(folder) do
+    pattern = normalize(folder) <> "/**/*.exs"
+    files = Path.wildcard(pattern) ++ Path.wildcard("**/" <> pattern)
+
+    if files == [] do
+      Logger.warning("No migrations found in #{folder}. Check :migrations_paths in config.")
     end
+
+    files
   end
 
   defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")

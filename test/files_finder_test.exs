@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.FilesFinderTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureLog
   alias ExcellentMigrations.FilesFinder
 
   @migration "20191026103002_execute_raw_sql.exs"
@@ -32,6 +33,17 @@ defmodule ExcellentMigrations.FilesFinderTest do
 
       path = Path.relative_to_cwd(Path.join(nested, @migration))
       assert path in FilesFinder.get_migrations_paths([])
+    end
+
+    test "warns about folders without migrations" do
+      log =
+        capture_log(fn ->
+          config = [migrations_paths: ["test/example_migrations", "priv/typo"]]
+          assert [_ | _] = FilesFinder.get_migrations_paths(config)
+        end)
+
+      assert log =~ "No migrations found in priv/typo"
+      refute log =~ "test/example_migrations"
     end
 
     test "does not match a part of a folder name" do

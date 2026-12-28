@@ -6,6 +6,7 @@
   are safe on supported versions
 - Detecting stored generated columns and identity columns added to an existing table
 - Config option `migrations_paths` to choose which folders are checked
+- Messages logged by mix tasks have a link to the explanation of the danger
 
 ### Fixed
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`

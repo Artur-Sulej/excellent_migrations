@@ -13,7 +13,7 @@ defmodule ExcellentMigrations.CredoCheck.MigrationsSafetyTest do
   test "it should report code that includes rejected module attribute names" do
     "test/example_migrations/20191026103002_execute_raw_sql.exs"
     |> run_check()
-    |> assert_issues()
+    |> assert_issue()
   end
 
   defp run_check(path) do

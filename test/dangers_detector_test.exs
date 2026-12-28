@@ -8,8 +8,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   test "detects dangers in AST" do
     {ast, source_code} = get_ast_and_source("20191026103002_execute_raw_sql.exs")
 
-    assert [{:raw_sql_executed, 3}, {:raw_sql_executed, 7}] ==
-             DangersDetector.detect_dangers(ast, source_code)
+    assert [raw_sql_executed: 3] == DangersDetector.detect_dangers(ast, source_code)
   end
 
   test "skips dangers with safety assured" do
@@ -24,6 +23,26 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       get_ast_and_source("20191026103009_safety_assured_with_config_comments.exs")
 
     assert [] == DangersDetector.detect_dangers(ast, source_code)
+  end
+
+  test "checks function down only if it is configured" do
+    source_code = """
+    def up do
+      drop table(:dumplings)
+    end
+
+    def down, do: execute("CREATE TABLE dumplings ()")
+
+    def down(helper), do: execute(helper)
+    """
+
+    ast = Code.string_to_quoted!(source_code)
+
+    assert [table_dropped: 2, raw_sql_executed: 7] ==
+             DangersDetector.detect_dangers(ast, source_code)
+
+    assert [table_dropped: 2, raw_sql_executed: 5, raw_sql_executed: 7] ==
+             DangersDetector.detect_dangers(ast, source_code, check_down: true)
   end
 
   test "detects dangers when options are not a literal list" do

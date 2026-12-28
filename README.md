@@ -873,6 +873,14 @@ Ignore specific dangers for all migration checks with:
 config :excellent_migrations, skip_checks: [:raw_sql_executed, :not_null_added]
 ```
 
+## Checking `down`
+
+Rolling back is usually destructive, so function `down` is not checked by default. Turn it on with:
+
+```elixir
+config :excellent_migrations, check_down: true
+```
+
 ## Database version
 
 Configure the database and its version to ignore operations that are safe on that version:

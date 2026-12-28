@@ -5,6 +5,7 @@ defmodule ExcellentMigrations.DangersDetector do
   """
 
   alias ExcellentMigrations.{
+    AstNormalizer,
     AstParser,
     AstParserFullDetections,
     ConfigCommentsParser,
@@ -45,8 +46,7 @@ defmodule ExcellentMigrations.DangersDetector do
   ## Parameters
     * `ast` is a structure that represents AST of database migration.
       It can be obtained e.g. via `Code.string_to_quoted!/1`.
-    * `opts` is an optional keyword list. The `:database` option overrides the application
-      database configuration.
+    * `opts` is an optional keyword list. It overrides application env of `:excellent_migrations`.
   ## Examples
           iex> source_code = \"""
           ...>   alter table("dumplings") do
@@ -73,12 +73,10 @@ defmodule ExcellentMigrations.DangersDetector do
   """
   @spec detect_dangers(ast, String.t(), keyword) :: [{danger_type, line}]
   def detect_dangers(ast, source_code, opts \\ []) do
-    database =
-      Keyword.get_lazy(opts, :database, fn ->
-        Application.get_env(:excellent_migrations, :database)
-      end)
+    config = :excellent_migrations |> Application.get_all_env() |> Keyword.merge(opts)
 
-    ast = expand_pipes(ast)
+    ast = AstNormalizer.expand_pipes(ast)
+    ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
 
     parsed_dangers =
       [
@@ -86,10 +84,10 @@ defmodule ExcellentMigrations.DangersDetector do
         AstParserFullDetections.parse(ast)
       ]
       |> Enum.concat()
-      |> DatabaseConfig.reject_safe_operations(database)
+      |> DatabaseConfig.reject_safe_operations(config[:database])
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
-    skipped_types = Application.get_env(:excellent_migrations, :skip_checks, [])
+    skipped_types = Keyword.get(config, :skip_checks, [])
     start_lines = PipelinesParser.parse(source_code)
 
     DangersFilter.filter_dangers(
@@ -98,15 +96,5 @@ defmodule ExcellentMigrations.DangersDetector do
       skipped_types,
       start_lines
     )
-  end
-
-  # Rewrites `a |> b(c)` as `b(a, c)`, so that the parsers have only one form to match.
-  # `Macro.pipe/3` is not used, because it raises on targets that are not calls, e.g. `a |> 1`.
-  defp expand_pipes(ast) do
-    Macro.postwalk(ast, fn
-      {:|>, _, [left, {fun, meta, args}]} when is_list(args) -> {fun, meta, [left | args]}
-      {:|>, _, [left, {fun, meta, context}]} when is_atom(context) -> {fun, meta, [left]}
-      code_part -> code_part
-    end)
   end
 end

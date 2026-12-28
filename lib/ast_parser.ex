@@ -17,6 +17,14 @@ defmodule ExcellentMigrations.AstParser do
     statement_timestamp timezone transaction_timestamp
   )
 
+  # Types with a length or a precision, e.g. `'a'::varchar(10)`, look like functions
+  @sql_types ~w(
+    bit char character decimal float interval numeric time timestamp timestamptz timetz varbit
+    varchar varying
+  )
+
+  @not_volatile_sql @stable_sql_functions ++ @sql_types
+
   @repo_insert_operations [:insert, :insert!, :insert_all, :insert_or_update, :insert_or_update!]
   @repo_update_operations [:update, :update!, :update_all]
   @repo_delete_operations [:delete, :delete!, :delete_all]
@@ -174,12 +182,17 @@ defmodule ExcellentMigrations.AstParser do
   defp volatile?(_), do: false
 
   defp calls_volatile_function?(sql) do
-    sql_without_strings = String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
-    sql_without_casts = String.replace(sql_without_strings, ~r/::\s*\w+\s*\(\s*\d[\d\s,]*\)/, "")
+    ~r/([\w.$"]+)\s*\(/u
+    |> Regex.scan(remove_strings(sql), capture: :all_but_first)
+    |> Enum.any?(fn [name] ->
+      name = name |> String.downcase() |> String.replace_prefix("pg_catalog.", "")
+      name not in @not_volatile_sql
+    end)
+  end
 
-    ~r/([\w."]+)\s*\(/
-    |> Regex.scan(sql_without_casts, capture: :all_but_first)
-    |> Enum.any?(fn [function] -> String.downcase(function) not in @stable_sql_functions end)
+  # Strings with a backslash are left, because it's not known if it escapes the next character
+  defp remove_strings(sql) do
+    if String.contains?(sql, "\\"), do: sql, else: String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
   end
 
   defp detect_column_type_changed({:modify, location, _}) do
@@ -260,15 +273,21 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_generated_column_added(_), do: []
 
-  # Virtual generated columns are computed on read, so adding them is safe.
   defp stored_or_identity?(nil), do: false
 
+  # Virtual generated columns are computed on read, so adding them is safe.
   defp stored_or_identity?(generated) when is_binary(generated) do
-    Regex.match?(~r/\)\s*STORED\b|\bAS\s+IDENTITY\b/i, generated)
+    Regex.match?(~r/\)\s*(STORED|PERSISTENT|PERSISTED)\b|\bAS\s+IDENTITY\b/i, generated)
   end
 
-  # A string with a sigil or an interpolation
-  defp stored_or_identity?(generated), do: generated |> Macro.to_string() |> stored_or_identity?()
+  defp stored_or_identity?({sigil, _, [{:<<>>, _, [generated]}, _]})
+       when sigil in [:sigil_s, :sigil_S],
+       do: stored_or_identity?(generated)
+
+  # It can't be read from AST, so it's safe only if a visible part of it says so
+  defp stored_or_identity?(generated) do
+    not Regex.match?(~r/\bVIRTUAL\b/i, Macro.to_string(generated))
+  end
 
   defp detect_check_constraint(
          {:create, location, [{:constraint, _, [table, _name, options]}]},
@@ -301,14 +320,30 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_added_with_default({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] and is_list(options) do
-    if Keyword.has_key?(options, :default) do
-      [{:column_added_with_default, Keyword.get(location, :line)}]
-    else
-      []
+    case Keyword.fetch(options, :default) do
+      {:ok, default} -> [{default_danger_type(default), Keyword.get(location, :line)}]
+      :error -> []
     end
   end
 
   defp detect_column_added_with_default(_), do: []
+
+  # A default that can't be read from AST, e.g. a module attribute, may be a volatile fragment.
+  # It's marked, because then it's not safe in newer databases.
+  defp default_danger_type({:fragment, _, _}), do: :column_added_with_default
+
+  defp default_danger_type(default) do
+    if literal?(default), do: :column_added_with_default, else: :column_added_with_unknown_default
+  end
+
+  defp literal?({sigil_or_string, _, _}) when sigil_or_string in [:<<>>, :sigil_s, :sigil_S],
+    do: true
+
+  defp literal?({operator, _, [value]}) when operator in [:-, :+], do: literal?(value)
+  defp literal?({:%{}, _, pairs}), do: literal?(pairs)
+  defp literal?({key, value}), do: literal?(key) and literal?(value)
+  defp literal?(list) when is_list(list), do: Enum.all?(list, &literal?/1)
+  defp literal?(value), do: not is_tuple(value)
 
   defp detect_safety_assured({:@, _, [{:safety_assured, _, [value]}]}) do
     [{:safety_assured, value}]

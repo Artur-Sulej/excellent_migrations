@@ -73,8 +73,50 @@ defmodule ExcellentMigrations.DangersDetectorTest do
 
     ast = Code.string_to_quoted!(source_code)
 
-    assert [index_not_concurrently: 2, index_not_concurrently: 3] ==
-             DangersDetector.detect_dangers(ast, source_code)
+    assert [
+             index_not_concurrently: 2,
+             index_concurrently_without_disable_migration_lock: 3,
+             index_concurrently_without_disable_ddl_transaction: 3
+           ] == DangersDetector.detect_dangers(ast, source_code)
+  end
+
+  test "reads literal options concatenated with other ones" do
+    assert [column_added_with_default: 2, column_added_with_default: 3] ==
+             detect_dangers("""
+             alter table(:recipes) do
+               add :a, :text, [default: "x", null: false] ++ opts
+               add :b, :text, @opts ++ [default: "x"]
+               add :c, :text, opts1 ++ opts2
+             end
+             """)
+  end
+
+  test "treats defaults that can't be read as unsafe for every database version" do
+    source_code = """
+    @random_uuid fragment("gen_random_uuid()")
+
+    alter table(:recipes) do
+      add :a, :uuid, default: @random_uuid
+      add :b, :uuid, default: random_uuid()
+      add :c, :uuid, default: Ecto.Migration.fragment("gen_random_uuid()")
+      add :d, :uuid, default: fragment("gen_random_uuid()")
+      add :e, :integer, default: -1
+      add :f, :map, default: %{"a" => [1, nil, true]}
+      add :g, :text, default: "\#{@prefix}-1"
+      add :h, {:array, :text}, default: []
+      add :i, :utc_datetime, default: fragment("now()")
+    end
+    """
+
+    assert [
+             column_added_with_default: 4,
+             column_added_with_default: 5,
+             column_added_with_default: 6,
+             column_volatile_default: 7
+           ] == detect_dangers(source_code, database: [engine: :postgres, version: "16"])
+
+    assert [4, 5, 6, 7, 8, 9, 10, 11, 12] ==
+             source_code |> detect_dangers() |> Keyword.get_values(:column_added_with_default)
   end
 
   test "skips adding a column with a default when safe for the database version" do

@@ -452,6 +452,9 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"'abc'::varchar(10)"|,
           ~S|"'random()'"|,
           ~S|"'it''s random()'"|,
+          ~S|"'x'::character varying(10)"|,
+          ~S|"CAST('1' AS numeric(10,2))"|,
+          ~S|"pg_catalog.now()"|,
           ~S|~s(now(\))|
         ] do
       assert [column_added_with_default: 2] == parse_column_with_default(sql), sql
@@ -490,6 +493,10 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"md5(random()::text)"|,
           ~S|"'a'::text \|\| clock_timestamp()"|,
           ~S|"nextval('recipes_seq')"|,
+          ~S|"losowość()"|,
+          ~S|"gen$()"|,
+          ~S|"random_string(10)"|,
+          ~S|"E'it\\'s' \|\| random() \|\| 'x'"|,
           ~S|~s(random(\))|,
           ~S|"#{function}()"|,
           ~S|sql|
@@ -516,7 +523,11 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"ALWAYS AS (id::text) STORED"|,
           ~S|"always as (lower(name)) stored"|,
           ~S|~s(ALWAYS AS (data->>'name'\) STORED)|,
-          ~S|"ALWAYS AS (#{expression}) STORED"|
+          ~S|"ALWAYS AS (#{expression}) STORED"|,
+          ~S|"ALWAYS AS (lower(name)) #{kind}"|,
+          ~S|"ALWAYS AS (lower(name))" <> " STORED"|,
+          ~S|"(lower(name)) PERSISTENT"|,
+          ~S|@generated|
         ] do
       ast =
         string_to_ast("""
@@ -556,6 +567,7 @@ defmodule ExcellentMigrations.AstParserTest do
       alter table("recipes") do
         add :generated, :date, generated: "ALWAYS AS (date(stored_at)) VIRTUAL"
         add :generated2, :text, generated: "ALWAYS AS (CAST(id AS char))"
+        add :generated3, :text, generated: "(\#{expression}) VIRTUAL"
       end
       """)
 

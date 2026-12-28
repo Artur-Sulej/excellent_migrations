@@ -149,6 +149,22 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     end
   end
 
+  test "treats an index as concurrent if the option can't be read" do
+    for concurrently <- ["Mix.env() != :test", "@concurrently"] do
+      assert [
+               index_concurrently_without_disable_migration_lock: 2,
+               index_concurrently_without_disable_ddl_transaction: 2
+             ] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               create index(:dumplings, [:dough], concurrently: #{concurrently})
+               """)
+    end
+
+    assert [index_not_concurrently: 1] ==
+             detect_dangers("create index(:dumplings, [:dough], concurrently: false)")
+  end
+
   test "reports the line of the concurrent index" do
     source_code = """
     create index(:dumplings, [:dough], concurrently: true)

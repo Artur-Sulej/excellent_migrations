@@ -53,10 +53,11 @@ defmodule ExcellentMigrations.AstParserFullDetections do
          acc
        )
        when fun_name in @index_functions and operation in @index_types do
-    if Options.get(options, :concurrently) == true do
-      {ast_part, %{acc | is_index_concurrently?: true, line: Keyword.get(location, :line)}}
-    else
+    # A value that can't be read from AST, e.g. `Mix.env() != :test`, may be true
+    if Options.get(options, :concurrently) in [nil, false] do
       {ast_part, acc}
+    else
+      {ast_part, %{acc | is_index_concurrently?: true, line: Keyword.get(location, :line)}}
     end
   end
 

@@ -424,6 +424,66 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [column_added_with_default: 2] == AstParser.parse(ast)
   end
 
+  test "detects stored generated column added" do
+    for generated <- [
+          ~S|"ALWAYS AS (id::text) STORED"|,
+          ~S|"always as (lower(name)) stored"|,
+          ~S|~s(ALWAYS AS (data->>'name'\) STORED)|,
+          ~S|"ALWAYS AS (#{expression}) STORED"|
+        ] do
+      ast =
+        string_to_ast("""
+        alter table("recipes") do
+          add :size, :integer
+          add :generated, :string, null: false, generated: #{generated}
+          add_if_not_exists :generated2, :string, generated: #{generated}
+        end
+        """)
+
+      assert [generated_column_added: 3, generated_column_added: 4] == AstParser.parse(ast)
+    end
+  end
+
+  test "detects identity column added" do
+    ast =
+      string_to_ast("""
+      alter table("recipes") do
+        add :number, :integer, generated: "BY DEFAULT AS IDENTITY"
+        add :number2, :integer, generated: "ALWAYS AS IDENTITY (START 10)"
+        add :number3, :identity
+        add :number4, :identity, start_value: 100
+      end
+      """)
+
+    assert [
+             generated_column_added: 2,
+             generated_column_added: 3,
+             generated_column_added: 4,
+             generated_column_added: 5
+           ] == AstParser.parse(ast)
+  end
+
+  test "does not detect safe generated columns" do
+    ast_virtual =
+      string_to_ast("""
+      alter table("recipes") do
+        add :generated, :date, generated: "ALWAYS AS (date(stored_at)) VIRTUAL"
+        add :generated2, :string, generated: "ALWAYS AS (CAST(id AS char))"
+      end
+      """)
+
+    ast_create_empty_table =
+      string_to_ast("""
+      create table("recipes") do
+        add :number, :identity
+        add :generated, :string, generated: "ALWAYS AS (id::text) STORED"
+      end
+      """)
+
+    assert [] == AstParser.parse(ast_virtual)
+    assert [] == AstParser.parse(ast_create_empty_table)
+  end
+
   test "detects column removed" do
     ast1 = string_to_ast("remove(:size, :string)")
     assert [column_removed: 1] == AstParser.parse(ast1)

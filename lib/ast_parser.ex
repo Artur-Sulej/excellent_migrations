@@ -41,7 +41,8 @@ defmodule ExcellentMigrations.AstParser do
       detect_not_null_added(code_part) ++
       detect_check_constraint(code_part) ++
       detect_records_modified(code_part) ++
-      detect_json_column_added(code_part)
+      detect_json_column_added(code_part) ++
+      detect_generated_column_added(code_part)
   end
 
   defp detect_index_not_concurrently({fun_name, location, [{operation, _, [_, _]}]})
@@ -199,6 +200,35 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_json_column_added(_), do: []
+
+  defp detect_generated_column_added({:alter, _, [{:table, _, _}, _]} = ast) do
+    traverse_ast(ast, &detect_generated_column_added_inner/1)
+  end
+
+  defp detect_generated_column_added(_), do: []
+
+  defp detect_generated_column_added_inner({fun_name, location, [_, type | options]})
+       when fun_name in [:add, :add_if_not_exists] do
+    generated = options |> List.first() |> get_option(:generated)
+
+    if type == :identity or stored_or_identity?(generated) do
+      [{:generated_column_added, Keyword.get(location, :line)}]
+    else
+      []
+    end
+  end
+
+  defp detect_generated_column_added_inner(_), do: []
+
+  # Virtual generated columns are computed on read, so adding them is safe.
+  defp stored_or_identity?(nil), do: false
+
+  defp stored_or_identity?(generated) when is_binary(generated) do
+    Regex.match?(~r/\)\s*STORED\b|\bAS\s+IDENTITY\b/i, generated)
+  end
+
+  # A string with a sigil or an interpolation
+  defp stored_or_identity?(generated), do: generated |> Macro.to_string() |> stored_or_identity?()
 
   defp detect_check_constraint({:create, location, [{:constraint, _, [_table, _name, options]}]}) do
     if get_option(options, :validate) == false do

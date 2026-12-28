@@ -58,6 +58,9 @@ defmodule ExcellentMigrations.DangersFilterTest do
   end
 
   describe "safety assured via module attribute" do
+    # Hides warnings about deprecated @safety_assured
+    @describetag :capture_log
+
     test "rejects all if safety assured module attribute for all" do
       assert [] ==
                DangersFilter.filter_dangers(

@@ -5,6 +5,7 @@
 - Optional database version configuration, including abbreviated versions, for operations that
   are safe on supported versions
 - Optional checks, turned on with config option `enable_checks`:
+  - `index_dropped`: index dropped in `up` or `change`
   - `string_column_added`: column with type `:string` instead of `:text`
 - Detecting stored generated columns and identity columns added to an existing table
 - Detecting `:serial` and `:bigserial` columns added to an existing table

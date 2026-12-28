@@ -131,6 +131,10 @@ Best practices:
 
 - [Keeping non-unique indexes to three columns or less](#keeping-non-unique-indexes-to-three-columns-or-less)
 
+[Optional checks](#optional-checks), turned off by default:
+
+- [Adding a `string` column](#adding-a-string-column)
+
 You can also [disable specific checks](#disable-checks).
 
 ### Removing a column
@@ -811,6 +815,37 @@ For Postgres, be sure to add them concurrently.
 
 ---
 
+### Adding a `string` column
+
+This check is [optional](#optional-checks).
+
+In Postgres, `:string` (`varchar(255)`) is not faster than `:text`, but inserting a value longer than 255 characters fails. See [Don't Do This](https://wiki.postgresql.org/wiki/Don%27t_Do_This#Don.27t_use_varchar.28n.29_by_default) in Postgres wiki.
+
+**BAD ❌**
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :name, :string
+  end
+end
+```
+
+**GOOD ✅**
+
+Use `:text`, or set the limit explicitly if you really need it.
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :name, :text
+    add :country_code, :string, size: 2
+  end
+end
+```
+
+---
+
 ## Assuring safety
 
 To mark an operation in a migration as safe use config comment. It will be ignored during analysis.
@@ -870,6 +905,7 @@ Possible operation types are:
 * `operation_insert`
 * `operation_update`
 * `raw_sql_executed`
+* `string_column_added`
 * `table_dropped`
 * `table_renamed`
 
@@ -879,6 +915,14 @@ Ignore specific dangers for all migration checks with:
 
 ```elixir
 config :excellent_migrations, skip_checks: [:raw_sql_executed, :not_null_added]
+```
+
+## Optional checks
+
+Some checks are a matter of preference, so they are turned off by default. Turn them on with:
+
+```elixir
+config :excellent_migrations, enable_checks: [:string_column_added]
 ```
 
 ## Checking `down`

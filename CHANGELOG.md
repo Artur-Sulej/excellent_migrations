@@ -4,6 +4,8 @@
 ### Added
 - Optional database version configuration, including abbreviated versions, for operations that
   are safe on supported versions
+- Optional checks, turned on with config option `enable_checks`:
+  - `string_column_added`: column with type `:string` instead of `:text`
 - Detecting stored generated columns and identity columns added to an existing table
 - Detecting `:serial` and `:bigserial` columns added to an existing table
 - Config option `migrations_paths` to choose which folders are checked

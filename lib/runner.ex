@@ -28,6 +28,7 @@ defmodule ExcellentMigrations.Runner do
           | :operation_insert
           | :operation_update
           | :raw_sql_executed
+          | :string_column_added
           | :table_dropped
           | :table_renamed
 

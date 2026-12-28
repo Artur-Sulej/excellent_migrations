@@ -25,6 +25,7 @@ defmodule ExcellentMigrations.MessageGenerator do
     operation_insert: "backfilling-data",
     operation_update: "backfilling-data",
     raw_sql_executed: "executing-sql-directly",
+    string_column_added: "adding-a-string-column",
     table_renamed: "renaming-a-table"
   }
 

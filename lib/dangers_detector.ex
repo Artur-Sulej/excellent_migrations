@@ -35,10 +35,14 @@ defmodule ExcellentMigrations.DangersDetector do
           | :operation_insert
           | :operation_update
           | :raw_sql_executed
+          | :string_column_added
           | :table_dropped
           | :table_renamed
 
   @type line :: integer
+
+  # Reported only if they are listed in `enable_checks`
+  @optional_types [:string_column_added]
 
   @doc """
   Traverses `ast` and finds potentially dangerous database operations. Returns keyword list
@@ -87,7 +91,7 @@ defmodule ExcellentMigrations.DangersDetector do
       |> DatabaseConfig.reject_safe_operations(config[:database])
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
-    skipped_types = Keyword.get(config, :skip_checks, [])
+    skipped_types = Keyword.get(config, :skip_checks, []) ++ disabled_optional_types(config)
     start_lines = PipelinesParser.parse(source_code)
 
     DangersFilter.filter_dangers(
@@ -96,5 +100,19 @@ defmodule ExcellentMigrations.DangersDetector do
       skipped_types,
       start_lines
     )
+  end
+
+  defp disabled_optional_types(config) do
+    enabled_types = Keyword.get(config, :enable_checks, [])
+
+    case enabled_types -- @optional_types do
+      [] ->
+        @optional_types -- enabled_types
+
+      unknown_types ->
+        raise ArgumentError,
+              "unknown :enable_checks in :excellent_migrations config: #{inspect(unknown_types)}, " <>
+                "expected some of: #{inspect(@optional_types)}"
+    end
   end
 end

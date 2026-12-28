@@ -447,6 +447,32 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [table_dropped: 1] == AstParser.parse(ast4)
   end
 
+  test "treats options that are not a literal list as not given" do
+    index = string_to_ast("create index(:recipes, [:cuisine], opts)")
+    index_many_columns = string_to_ast("create index(:recipes, [:a, :b, :c, :d], opts())")
+    constraint = string_to_ast("create constraint(:recipes, :price_must_be_positive, opts)")
+
+    assert [index_not_concurrently: 1] == AstParser.parse(index)
+
+    assert [index_not_concurrently: 1, many_columns_index: 1] ==
+             AstParser.parse(index_many_columns)
+
+    assert [check_constraint_added: 1] == AstParser.parse(constraint)
+
+    alter_table =
+      string_to_ast("""
+      alter table(:recipes) do
+        add :taste, :text, opts
+        add :cookbook_id, references(:cookbooks, opts)
+        add :author_id, references(:authors, opts), null: false
+        modify :size, :integer, @opts
+      end
+      """)
+
+    assert [column_reference_added: 3, column_reference_added: 4, column_type_changed: 5] ==
+             AstParser.parse(alter_table)
+  end
+
   defp safety_assured_ast do
     string_to_ast("""
     @safety_assured [:index_not_concurrently]

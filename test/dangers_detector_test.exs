@@ -23,6 +23,19 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [] == DangersDetector.detect_dangers(ast, source_code)
   end
 
+  test "detects dangers when options are not a literal list" do
+    source_code = """
+    @opts [concurrently: true]
+    create index(:dumplings, [:dough], @opts)
+    drop index(:dumplings, [:dough], [concurrently: true] ++ opts())
+    """
+
+    ast = Code.string_to_quoted!(source_code)
+
+    assert [index_not_concurrently: 2, index_not_concurrently: 3] ==
+             DangersDetector.detect_dangers(ast, source_code)
+  end
+
   defp get_ast_and_source(path) do
     source_code = File.read!("test/example_migrations/#{path}")
     ast = Code.string_to_quoted!(source_code)

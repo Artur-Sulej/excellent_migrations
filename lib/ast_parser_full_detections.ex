@@ -51,7 +51,7 @@ defmodule ExcellentMigrations.AstParserFullDetections do
          {fun_name, location, [{operation, _, [_, _, options]}]} = ast_part,
          acc
        )
-       when fun_name in @index_functions and operation in @index_types do
+       when fun_name in @index_functions and operation in @index_types and is_list(options) do
     is_concurrently? = Keyword.get(options, :concurrently, false) || acc.is_index_concurrently?
     line = if is_concurrently?, do: Keyword.get(location, :line), else: acc.line
 

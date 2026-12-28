@@ -135,11 +135,6 @@ defmodule ExcellentMigrations.AstParser do
     traverse_ast(ast, &detect_volatile_default_on_add_in_alter/1)
   end
 
-  defp detect_column_volatile_default({:modify, location, [_, _, options]})
-       when is_list(options) do
-    detect_fragment_default(options, location)
-  end
-
   defp detect_column_volatile_default(_), do: []
 
   defp detect_volatile_default_on_add_in_alter({fun_name, location, [_, _, options]})

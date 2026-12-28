@@ -846,8 +846,9 @@ config :excellent_migrations,
 
 The version can contain a major version (`"11"`), major and minor versions (`"8.0"`), or a full
 version (`"8.0.12"`). When minor or patch versions are omitted, Excellent Migrations assumes the
-newest version within the configured major or major and minor version. Supported engines are
-`:postgres`, `:mysql`, and `:mariadb`.
+newest version within the configured major or major and minor version. You can also paste the version
+reported by the database, e.g. `"16.4 (Debian 16.4-1)"`. Supported engines are `:postgres`, `:mysql`,
+and `:mariadb`.
 
 Currently, this configuration applies to adding a column with a non-volatile default. This is safe
 in Postgres 11+, MySQL 8.0.12+, and MariaDB 10.3.2+. Without this configuration, Excellent

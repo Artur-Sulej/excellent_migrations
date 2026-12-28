@@ -4,14 +4,30 @@ defmodule ExcellentMigrations.ReversibilityParser do
   # Finds operations that Ecto can't reverse in function `change` and functions `up` without `down`.
   # It needs AST with function `down`.
   def parse(ast) do
-    case collect(ast, &find_module/1) do
+    case find_modules(ast) do
       [] -> parse_module(ast)
-      modules -> Enum.flat_map(modules, &parse_module/1)
+      modules -> modules |> Enum.filter(&migration?/1) |> Enum.flat_map(&parse_module/1)
     end
   end
 
-  defp find_module({:defmodule, _, [_name, [do: body]]}), do: [body]
-  defp find_module(_), do: []
+  # Returns bodies of modules, without modules nested in them
+  defp find_modules(ast) do
+    collect(ast, fn
+      {:defmodule, _, [_name, [do: body]]} -> [remove_modules(body)]
+      _ -> []
+    end)
+  end
+
+  defp remove_modules(ast) do
+    Macro.prewalk(ast, fn
+      {:defmodule, meta, _} -> {:__block__, meta, []}
+      code_part -> code_part
+    end)
+  end
+
+  # Helper modules may have functions `up` or `change` too
+  defp migration?(module_body),
+    do: collect(module_body, &if(match?({:use, _, _}, &1), do: [&1], else: [])) != []
 
   defp parse_module(ast) do
     functions = find_functions(ast)

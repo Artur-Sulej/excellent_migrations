@@ -1044,7 +1044,8 @@ config :excellent_migrations, migrations_paths: ["priv/repo/migrations", "priv/r
 ```
 
 It applies to the mix tasks and to the Credo check. In an umbrella
-project `priv/repo/migrations` matches this folder in every app. For Credo, remember to include the
+project `priv/repo/migrations` matches this folder in every app. Wildcards from
+[`Path.wildcard/2`](https://hexdocs.pm/elixir/Path.html#wildcard/2) are supported too. For Credo, remember to include the
 folders in your `.credo.exs` file.
 
 ## Existing migrations

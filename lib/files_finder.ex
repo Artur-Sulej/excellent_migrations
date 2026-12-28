@@ -6,6 +6,7 @@ defmodule ExcellentMigrations.FilesFinder do
 
   def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
     config[:migrations_paths]
+    |> validate!()
     |> find_files()
     |> Enum.uniq()
     |> Enum.filter(&relevant_file?(&1, config))
@@ -14,7 +15,7 @@ defmodule ExcellentMigrations.FilesFinder do
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
     !String.starts_with?(path, ["deps/", "_build/"]) &&
       !String.contains?(path, ["/deps/", "/_build/"]) &&
-      in_migrations_folder?(path, config[:migrations_paths]) &&
+      in_migrations_folder?(path, validate!(config[:migrations_paths])) &&
       created_after?(path, config[:start_after])
   end
 
@@ -37,9 +38,32 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp in_migrations_folder?(path, folders) do
     Enum.any?(folders, fn folder ->
-      folder = normalize(folder) <> "/"
-      String.starts_with?(path, folder) || String.contains?(path, "/" <> folder)
+      Regex.match?(~r/(^|\/)#{wildcard_to_regex(normalize(folder))}\//u, path)
     end)
+  end
+
+  # The Credo check gets paths of files, so it needs to match them the same way as `Path.wildcard/1`
+  defp wildcard_to_regex(wildcard) do
+    ~r/\*\*|\*|\?|\[[^\]]*\]|\{[^}]*\}|[^*?\[{]+|./u
+    |> Regex.scan(wildcard)
+    |> Enum.map_join(fn
+      ["**"] -> ".*"
+      ["*"] -> "[^/]*"
+      ["?"] -> "[^/]"
+      ["[" <> _ = characters] -> characters
+      ["{" <> alternatives] -> alternatives_to_regex(alternatives)
+      [text] -> Regex.escape(text)
+    end)
+  end
+
+  defp alternatives_to_regex(alternatives) do
+    regex =
+      alternatives
+      |> String.trim_trailing("}")
+      |> String.split(",")
+      |> Enum.map_join("|", &wildcard_to_regex/1)
+
+    "(?:#{regex})"
   end
 
   # Handles e.g. "./priv/repo/migrations/" and absolute paths
@@ -48,7 +72,30 @@ defmodule ExcellentMigrations.FilesFinder do
     |> Path.relative_to_cwd()
     |> Path.split()
     |> Enum.reject(&(&1 == "."))
-    |> Path.join()
+    |> case do
+      [] -> raise ArgumentError, error_message(folder)
+      segments -> Path.join(segments)
+    end
+  end
+
+  defp validate!(nil), do: nil
+
+  defp validate!(folders) do
+    if is_list(folders) and Enum.all?(folders, &(is_binary(&1) and &1 != "")) do
+      folders
+    else
+      raise ArgumentError, error_message(folders)
+    end
+  end
+
+  defp error_message(value) do
+    """
+    invalid :migrations_paths in :excellent_migrations config: #{inspect(value)}
+
+    Expected a list of folders with migrations, e.g.
+
+        config :excellent_migrations, migrations_paths: ["priv/repo/migrations"]
+    """
   end
 
   defp created_after?(_path, nil), do: true

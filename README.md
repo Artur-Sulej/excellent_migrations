@@ -614,12 +614,15 @@ If you're using Postgres 12+, you can add the NOT NULL to the column after valid
 ```elixir
 # **Postgres 12+ only**
 
-def change do
-  execute "ALTER TABLE recipes VALIDATE CONSTRAINT favourite_not_null", ""
-
-  execute "ALTER TABLE recipes ALTER COLUMN favourite SET NOT NULL", "ALTER TABLE recipes ALTER COLUMN favourite DROP NOT NULL"
-
+def up do
+  execute "ALTER TABLE recipes VALIDATE CONSTRAINT favourite_not_null"
+  execute "ALTER TABLE recipes ALTER COLUMN favourite SET NOT NULL"
   drop constraint("recipes", :favourite_not_null)
+end
+
+def down do
+  create constraint("recipes", :favourite_not_null, check: "favourite IS NOT NULL", validate: false)
+  execute "ALTER TABLE recipes ALTER COLUMN favourite DROP NOT NULL"
 end
 ```
 

@@ -2,10 +2,9 @@
 
 ## [Unreleased]
 ### Fixed
-- Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
-
-### Fixed
+- No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`
 - Detect fragment defaults when column operations have additional options or share an alter block
+- Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
 
 ## [0.1.10] - 2026-03-07
 ### Fixed

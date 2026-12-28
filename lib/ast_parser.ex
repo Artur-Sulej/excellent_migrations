@@ -51,7 +51,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_index_not_concurrently({fun_name, location, [{operation, _, [_, _, options]}]})
        when fun_name in @index_functions and operation in @index_types do
-    case Keyword.get(options, :concurrently) do
+    case get_option(options, :concurrently) do
       true -> []
       _ -> [{:index_not_concurrently, Keyword.get(location, :line)}]
     end
@@ -62,7 +62,7 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns, options]}]})
        when fun_name in [:create, :create_if_not_exists] and is_list(columns) do
     cond do
-      Keyword.get(options, :unique) ->
+      get_option(options, :unique) ->
         []
 
       Enum.count(columns) > @max_columns_for_index ->
@@ -155,7 +155,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}]})
        when fun_name in [:add, :modify] do
-    if Keyword.get(options, :validate) == false do
+    if get_option(options, :validate) == false do
       []
     else
       [{:column_reference_added, Keyword.get(location, :line)}]
@@ -164,7 +164,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}, _]})
        when fun_name in [:add, :modify] do
-    if Keyword.get(options, :validate) == false do
+    if get_option(options, :validate) == false do
       []
     else
       [{:column_reference_added, Keyword.get(location, :line)}]
@@ -184,7 +184,7 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_column_reference_added(_), do: []
 
   defp detect_not_null_added({:modify, location, [_, _, options]}) do
-    if Keyword.get(options, :null) == false do
+    if get_option(options, :null) == false do
       [{:not_null_added, Keyword.get(location, :line)}]
     else
       []
@@ -201,7 +201,7 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_json_column_added(_), do: []
 
   defp detect_check_constraint({:create, location, [{:constraint, _, [_table, _name, options]}]}) do
-    if Keyword.get(options, :validate) == false do
+    if get_option(options, :validate) == false do
       []
     else
       [{:check_constraint_added, Keyword.get(location, :line)}]
@@ -226,7 +226,7 @@ defmodule ExcellentMigrations.AstParser do
   defp danger_type(op) when op in @repo_delete_operations, do: :operation_delete
 
   defp detect_column_added_with_default_inner({fun_name, location, [_, _, options]})
-       when fun_name in [:add, :add_if_not_exists] do
+       when fun_name in [:add, :add_if_not_exists] and is_list(options) do
     if Keyword.has_key?(options, :default) do
       [{:column_added_with_default, Keyword.get(location, :line)}]
     else
@@ -241,4 +241,9 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_safety_assured(_), do: []
+
+  # Options may also be a variable, a module attribute or a function call. Their values can't be
+  # read from AST, so they are treated as not given.
+  defp get_option(options, key) when is_list(options), do: Keyword.get(options, key)
+  defp get_option(_options, _key), do: nil
 end

@@ -1,42 +1,59 @@
 defmodule ExcellentMigrations.DatabaseConfig do
   @moduledoc false
 
+  @engines [:postgres, :mysql, :mariadb]
+
   @safe_since %{
     column_added_with_default: %{
-      postgres: "11.0.0",
-      mysql: "8.0.12",
-      mariadb: "10.3.2"
+      postgres: [11, 0, 0],
+      mysql: [8, 0, 12],
+      mariadb: [10, 3, 2]
     }
   }
 
   def reject_safe_operations(dangers, nil), do: dangers
 
-  def reject_safe_operations(dangers, database),
-    do: Enum.reject(dangers, &safe_operation?(&1, database))
+  def reject_safe_operations(dangers, database) do
+    {engine, version} = parse(database)
+    Enum.reject(dangers, fn {danger_type, _line} -> safe?(danger_type, engine, version) end)
+  end
 
-  defp safe_operation?({danger_type, _line}, database) do
-    db_engine = Keyword.fetch!(database, :engine)
-    db_version = Keyword.fetch!(database, :version)
-
-    case @safe_since[danger_type][db_engine] do
+  defp safe?(danger_type, engine, version) do
+    case @safe_since[danger_type][engine] do
       nil -> false
-      safe_since -> version_at_least?(db_version, safe_since)
+      safe_since -> version >= Enum.take(safe_since, length(version))
     end
   end
 
-  defp version_at_least?(version, safe_since) do
-    version = version_parts(version)
-    safe_since = safe_since |> version_parts() |> Enum.take(length(version))
-    version >= safe_since
+  defp parse(database) do
+    with true <- Keyword.keyword?(database),
+         engine when engine in @engines <- Keyword.get(database, :engine),
+         {:ok, version} <- parse_version(Keyword.get(database, :version)) do
+      {engine, version}
+    else
+      _ -> raise ArgumentError, error_message(database)
+    end
   end
 
-  defp version_parts(version) do
-    parts = String.split(version, ".")
+  defp parse_version(version) when is_integer(version), do: {:ok, [version]}
 
-    if length(parts) not in 1..3 do
-      raise ArgumentError, "expected database version with one to three components"
+  # Databases report versions with suffixes, e.g. "16.4 (Debian 16.4-1)" or "10.11.6-MariaDB"
+  defp parse_version(version) when is_binary(version) do
+    case Regex.run(~r/^\d+(\.\d+){0,2}/, version) do
+      [numbers | _] -> {:ok, numbers |> String.split(".") |> Enum.map(&String.to_integer/1)}
+      nil -> :error
     end
+  end
 
-    Enum.map(parts, &String.to_integer/1)
+  defp parse_version(_version), do: :error
+
+  defp error_message(database) do
+    """
+    invalid :database in :excellent_migrations config: #{inspect(database)}
+
+    Expected engine to be one of #{inspect(@engines)} and version to be a string or an integer, e.g.
+
+        config :excellent_migrations, database: [engine: :postgres, version: "16.4"]
+    """
   end
 end

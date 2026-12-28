@@ -57,15 +57,17 @@ defmodule ExcellentMigrations.Runner do
   def check_migrations(opts \\ []) do
     opts
     |> get_migrations_paths()
-    |> Task.async_stream(fn path ->
-      source_code = File.read!(path)
-      ast = Code.string_to_quoted!(source_code)
-      dangers = DangersDetector.detect_dangers(ast, source_code)
-      build_result(dangers, path)
-    end)
+    |> Task.async_stream(&check_migration/1, timeout: :infinity)
     |> Stream.flat_map(fn {:ok, items} -> items end)
     |> Enum.to_list()
     |> close()
+  end
+
+  defp check_migration(path) do
+    source_code = File.read!(path)
+    ast = Code.string_to_quoted!(source_code)
+    dangers = DangersDetector.detect_dangers(ast, source_code)
+    build_result(dangers, path)
   end
 
   defp get_migrations_paths(opts) do

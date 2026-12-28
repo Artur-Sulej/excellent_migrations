@@ -39,11 +39,6 @@ defmodule ExcellentMigrations.RunnerTest do
                  path: "test/example_migrations/20191026103001_create_table_and_index.exs"
                },
                %{
-                 line: 8,
-                 path: "test/example_migrations/20191026103001_create_table_and_index.exs",
-                 type: :index_not_concurrently
-               },
-               %{
                  line: 3,
                  path: "test/example_migrations/20191026103002_execute_raw_sql.exs",
                  type: :raw_sql_executed

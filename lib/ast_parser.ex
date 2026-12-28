@@ -1,5 +1,7 @@
 defmodule ExcellentMigrations.AstParser do
   @moduledoc false
+  alias ExcellentMigrations.NewTables
+
   @max_columns_for_index 3
 
   @index_functions [:create, :create_if_not_exists, :drop, :drop_if_exists]
@@ -22,7 +24,8 @@ defmodule ExcellentMigrations.AstParser do
                            @repo_update_operations ++ @repo_delete_operations
 
   def parse(ast) do
-    traverse_ast(ast, &detect_dangers/1)
+    new_tables = NewTables.find(ast)
+    traverse_ast(ast, &detect_dangers(&1, new_tables))
   end
 
   defp traverse_ast(ast, detect_fun) do
@@ -35,8 +38,8 @@ defmodule ExcellentMigrations.AstParser do
     dangers
   end
 
-  defp detect_dangers(code_part) do
-    detect_index_not_concurrently(code_part) ++
+  defp detect_dangers(code_part, new_tables) do
+    detect_index_not_concurrently(code_part, new_tables) ++
       detect_many_columns_index(code_part) ++
       detect_raw_sql(code_part) ++
       detect_safety_assured(code_part) ++
@@ -44,26 +47,30 @@ defmodule ExcellentMigrations.AstParser do
       detect_table_dropped(code_part) ++
       detect_table_renamed(code_part) ++
       detect_column_renamed(code_part) ++
-      detect_column_added_with_default(code_part) ++
-      detect_column_volatile_default(code_part) ++
+      detect_column_added_to_existing_table(code_part, new_tables) ++
       detect_column_type_changed(code_part) ++
       detect_column_reference_added(code_part) ++
       detect_not_null_added(code_part) ++
-      detect_check_constraint(code_part) ++
+      detect_check_constraint(code_part, new_tables) ++
       detect_records_modified(code_part) ++
-      detect_json_column_added(code_part) ++
-      detect_generated_column_added(code_part)
+      detect_json_column_added(code_part)
   end
 
-  defp detect_index_not_concurrently({fun_name, location, [{operation, _, args} | _]})
+  defp detect_index_not_concurrently(
+         {fun_name, location, [{operation, _, [table, _columns | options]} | _]},
+         new_tables
+       )
        when fun_name in @index_functions and operation in @index_types do
-    case args |> Enum.at(2) |> get_option(:concurrently) do
-      true -> []
-      _ -> [{:index_not_concurrently, Keyword.get(location, :line)}]
+    concurrently = options |> List.first() |> get_option(:concurrently)
+
+    if concurrently == true or NewTables.member?(new_tables, table, options) do
+      []
+    else
+      [{:index_not_concurrently, Keyword.get(location, :line)}]
     end
   end
 
-  defp detect_index_not_concurrently(_), do: []
+  defp detect_index_not_concurrently(_, _), do: []
 
   defp detect_many_columns_index({fun_name, location, [{:index, _, [_, columns | options]}]})
        when fun_name in [:create, :create_if_not_exists] and is_list(columns) do
@@ -110,30 +117,34 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_renamed(_), do: []
 
-  defp detect_column_added_with_default({:alter, _, [{:table, _, _}, _]} = ast) do
-    traverse_ast(ast, &detect_column_added_with_default_inner/1)
+  # These operations may rewrite the table, which is safe for tables without records
+  defp detect_column_added_to_existing_table(
+         {:alter, _, [{:table, _, [table | options]}, _]} = ast,
+         new_tables
+       ) do
+    if NewTables.member?(new_tables, table, options) do
+      []
+    else
+      traverse_ast(ast, &detect_column_added_with_default/1) ++
+        traverse_ast(ast, &detect_column_volatile_default/1) ++
+        traverse_ast(ast, &detect_generated_column_added/1)
+    end
   end
 
-  defp detect_column_added_with_default(_), do: []
-
-  defp detect_column_volatile_default({:alter, _, [{:table, _, _}, _]} = ast) do
-    traverse_ast(ast, &detect_volatile_default_on_add_in_alter/1)
-  end
-
-  defp detect_column_volatile_default(_), do: []
+  defp detect_column_added_to_existing_table(_, _), do: []
 
   # It's an integer column with a default taken from a sequence
-  defp detect_volatile_default_on_add_in_alter({fun_name, location, [_, type | _]})
+  defp detect_column_volatile_default({fun_name, location, [_, type | _]})
        when fun_name in [:add, :add_if_not_exists] and type in @serial_types do
     [{:column_volatile_default, Keyword.get(location, :line)}]
   end
 
-  defp detect_volatile_default_on_add_in_alter({fun_name, location, [_, _, options]})
+  defp detect_column_volatile_default({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] and is_list(options) do
     detect_fragment_default(options, location)
   end
 
-  defp detect_volatile_default_on_add_in_alter(_), do: []
+  defp detect_column_volatile_default(_), do: []
 
   defp detect_fragment_default(options, location) do
     if options |> Keyword.get(:default) |> volatile?() do
@@ -215,13 +226,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_json_column_added(_), do: []
 
-  defp detect_generated_column_added({:alter, _, [{:table, _, _}, _]} = ast) do
-    traverse_ast(ast, &detect_generated_column_added_inner/1)
-  end
-
-  defp detect_generated_column_added(_), do: []
-
-  defp detect_generated_column_added_inner({fun_name, location, [_, type | options]})
+  defp detect_generated_column_added({fun_name, location, [_, type | options]})
        when fun_name in [:add, :add_if_not_exists] do
     generated = options |> List.first() |> get_option(:generated)
 
@@ -232,7 +237,7 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
-  defp detect_generated_column_added_inner(_), do: []
+  defp detect_generated_column_added(_), do: []
 
   # Virtual generated columns are computed on read, so adding them is safe.
   defp stored_or_identity?(nil), do: false
@@ -244,15 +249,19 @@ defmodule ExcellentMigrations.AstParser do
   # A string with a sigil or an interpolation
   defp stored_or_identity?(generated), do: generated |> Macro.to_string() |> stored_or_identity?()
 
-  defp detect_check_constraint({:create, location, [{:constraint, _, [_table, _name, options]}]}) do
-    if get_option(options, :validate) == false do
+  defp detect_check_constraint(
+         {:create, location, [{:constraint, _, [table, _name, options]}]},
+         new_tables
+       ) do
+    if get_option(options, :validate) == false or
+         NewTables.member?(new_tables, table, [options]) do
       []
     else
       [{:check_constraint_added, Keyword.get(location, :line)}]
     end
   end
 
-  defp detect_check_constraint(_), do: []
+  defp detect_check_constraint(_, _), do: []
 
   defp detect_records_modified({:., location, [{:__aliases__, _, modules}, operation]})
        when operation in @repo_write_operations do
@@ -269,7 +278,7 @@ defmodule ExcellentMigrations.AstParser do
   defp danger_type(op) when op in @repo_update_operations, do: :operation_update
   defp danger_type(op) when op in @repo_delete_operations, do: :operation_delete
 
-  defp detect_column_added_with_default_inner({fun_name, location, [_, _, options]})
+  defp detect_column_added_with_default({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] and is_list(options) do
     if Keyword.has_key?(options, :default) do
       [{:column_added_with_default, Keyword.get(location, :line)}]
@@ -278,7 +287,7 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
-  defp detect_column_added_with_default_inner(_), do: []
+  defp detect_column_added_with_default(_), do: []
 
   defp detect_safety_assured({:@, _, [{:safety_assured, _, [value]}]}) do
     [{:safety_assured, value}]

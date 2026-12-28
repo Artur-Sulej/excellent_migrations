@@ -13,6 +13,7 @@
 - Function `down` is no longer checked. It can be turned on with config option `check_down: true`
 
 ### Fixed
+- Indexes, check constraints and columns added to a table created in the same migration are no longer reported
 - Defaults that are the same for all rows, e.g. `fragment("now()")`, are no longer reported as volatile
 - Volatile default is no longer reported when modifying a column, because it doesn't change existing rows
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`

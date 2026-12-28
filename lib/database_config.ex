@@ -46,12 +46,14 @@ defmodule ExcellentMigrations.DatabaseConfig do
     end
   end
 
-  defp parse_version(version) when is_integer(version), do: {:ok, [version]}
+  # Numbers like 160004, taken from `server_version_num` in Postgres, are not supported
+  defp parse_version(version) when is_integer(version) and version < 1000, do: {:ok, [version]}
 
-  # Databases report versions with suffixes, e.g. "16.4 (Debian 16.4-1)" or "10.11.6-MariaDB"
+  # Databases report versions with a prefix and a suffix, e.g. "PostgreSQL 16.4 (Debian 16.4-1)" or
+  # "10.11.6-MariaDB"
   defp parse_version(version) when is_binary(version) do
-    case Regex.run(~r/^\d+(\.\d+){0,2}/, version) do
-      [numbers | _] -> {:ok, numbers |> String.split(".") |> Enum.map(&String.to_integer/1)}
+    case Regex.run(~r/^(?:PostgreSQL )?(\d{1,3}(?:\.\d+){0,2})(?!\d)/, version) do
+      [_, numbers] -> {:ok, numbers |> String.split(".") |> Enum.map(&String.to_integer/1)}
       nil -> :error
     end
   end

@@ -14,6 +14,7 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
           postgres: 16,
           postgres: "16.4 (Debian 16.4-1.pgdg120+1)",
           postgres: "17beta1",
+          postgres: "PostgreSQL 16.4 (Debian 16.4-1.pgdg120+1) on aarch64-unknown-linux-gnu",
           mysql: "8.0.36-28",
           mariadb: "10.11.6-MariaDB"
         ] do
@@ -34,6 +35,8 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
     for database <- [
           [engine: :postgresql, version: "16"],
           [engine: :postgres, version: "latest"],
+          [engine: :postgres, version: "100023"],
+          [engine: :postgres, version: 100_023],
           [engine: :postgres, version: 10.3],
           [engine: :postgres],
           [version: "16"],

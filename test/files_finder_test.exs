@@ -46,6 +46,23 @@ defmodule ExcellentMigrations.FilesFinderTest do
       refute FilesFinder.relevant_file?("priv/other_repo/migrations/#{@migration}", config)
     end
 
+    test "accepts only migrations newer than start_after" do
+      for start_after <- ["20191026103001", "20191026", "2019"] do
+        assert relevant_file?(@migration, start_after)
+      end
+
+      for start_after <- ["20191026103002", "20191027", "2020"] do
+        refute relevant_file?(@migration, start_after)
+      end
+    end
+
+    test "rejects files without a timestamp if start_after is set" do
+      for file <- ["helpers.exs", "helpers_2030.exs", ".formatter.exs"] do
+        refute relevant_file?(file, "20191026103001")
+        assert relevant_file?(file, nil)
+      end
+    end
+
     test "rejects files from dependencies" do
       for config <- [[], [migrations_paths: ["priv/repo/migrations"]]] do
         refute FilesFinder.relevant_file?("deps/oban/priv/repo/migrations/#{@migration}", config)
@@ -57,5 +74,9 @@ defmodule ExcellentMigrations.FilesFinderTest do
                )
       end
     end
+  end
+
+  defp relevant_file?(file, start_after) do
+    FilesFinder.relevant_file?("priv/repo/migrations/#{file}", start_after: start_after)
   end
 end

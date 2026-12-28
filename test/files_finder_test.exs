@@ -44,6 +44,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             "{test,priv}/{example,other}_migrations",
             "**/example_migrations",
             "test/**/example_migrations",
+            "test/example_migrations/**",
             "[^t]est/example_migrations"
           ] do
         assert expected == FilesFinder.get_migrations_paths(migrations_paths: [folder]), folder
@@ -137,6 +138,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             {"priv/**/migrations", "priv/migrations", true},
             {"**/migrations", "migrations", true},
             {"priv/**", "priv/repo", true},
+            {"priv/**", "priv", true},
             {"priv/*/migrations", "priv/migrations", false},
             {"priv/[^r]*/migrations", "priv/repo/migrations", true},
             {"priv/[^r]*/migrations", "priv/tenant/migrations", false},

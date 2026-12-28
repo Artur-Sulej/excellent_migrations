@@ -96,7 +96,8 @@ defmodule ExcellentMigrations.FilesFinder do
     |> Enum.reject(&(&1 == "."))
     |> case do
       [] -> raise ArgumentError, error_message(folder)
-      segments -> Path.join(segments)
+      # Nested folders are always included. With `**` at the end the folder itself would be skipped.
+      segments -> segments |> Path.join() |> String.replace(~r/(\/\*\*)+$/, "")
     end
   end
 

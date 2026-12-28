@@ -697,6 +697,8 @@ def change do
 end
 ```
 
+It's safe and not reported for a table created in the same migration with `create table`, because nobody uses the table yet.
+
 **GOOD ✅**
 
 With Postgres, instead create the index concurrently which does not block reads. You will need to disable the database transactions to use `CONCURRENTLY`, and since Ecto obtains migration locks through database transactions this also implies that competing nodes may attempt to try to run the same migration (eg, in a multi-node Kubernetes environment that runs migrations before startup). Therefore, some nodes will fail startup for a variety of reasons. 

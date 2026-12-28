@@ -594,6 +594,107 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [table_dropped: 1] == AstParser.parse(ast4)
   end
 
+  describe "tables created in the same migration" do
+    test "does not detect dangers that apply only to existing tables" do
+      ast =
+        string_to_ast("""
+        create table(:recipes) do
+          add :name, :text
+        end
+
+        create index(:recipes, [:name])
+        create unique_index("recipes", [:name], name: :recipes_unique_name)
+        create constraint(:recipes, :name_not_empty, check: "name != ''")
+
+        alter table(:recipes) do
+          add :identifier, :uuid, default: fragment("gen_random_uuid()")
+          add :number, :identity
+        end
+        """)
+
+      assert [] == AstParser.parse(ast)
+    end
+
+    test "detects other dangers" do
+      ast =
+        string_to_ast("""
+        create table(:recipes)
+        create index(:recipes, [:a, :b, :c, :d])
+
+        alter table(:recipes) do
+          add :details, :json
+          add :author_id, references(:authors)
+        end
+        """)
+
+      assert [many_columns_index: 2, json_column_added: 5, column_reference_added: 6] ==
+               AstParser.parse(ast)
+    end
+
+    test "detects dangers in other tables" do
+      ast =
+        string_to_ast("""
+        create table(:recipes)
+        create index(:ingredients, [:name])
+        create index(:recipes, [:name], prefix: :archive)
+        create constraint(:ingredients, :name_not_empty, check: "name != ''")
+
+        alter table(:ingredients) do
+          add :size, :integer, default: 1
+        end
+        """)
+
+      assert [
+               index_not_concurrently: 2,
+               index_not_concurrently: 3,
+               check_constraint_added: 4,
+               column_added_with_default: 7
+             ] == AstParser.parse(ast)
+    end
+
+    test "compares prefixes and module attributes" do
+      ast =
+        string_to_ast("""
+        create table(:recipes, prefix: "archive")
+        create index(:recipes, [:name], prefix: :archive)
+        create index(:recipes, [:name])
+        create table(@table, primary_key: false)
+        create index(@table, [:name])
+        create index(@other_table, [:name])
+        """)
+
+      assert [index_not_concurrently: 3, index_not_concurrently: 6] == AstParser.parse(ast)
+    end
+
+    test "detects dangers in a table renamed to a name of a created one" do
+      ast =
+        string_to_ast("""
+        create table(:recipes)
+        rename table(:recipes), to: table(:new_recipes)
+        rename table(:big_recipes), to: table(:recipes)
+        create index(:recipes, [:name])
+        """)
+
+      assert [table_renamed: 2, table_renamed: 3, index_not_concurrently: 4] ==
+               AstParser.parse(ast)
+    end
+
+    test "detects dangers if it is not known that the table is new" do
+      ast =
+        string_to_ast("""
+        create_if_not_exists table(:recipes)
+        create index(:recipes, [:name])
+        create table(table_name)
+        create index(table_name, [:name])
+        create table(:ingredients, opts)
+        create index(:ingredients, [:name])
+        """)
+
+      assert [index_not_concurrently: 2, index_not_concurrently: 4, index_not_concurrently: 6] ==
+               AstParser.parse(ast)
+    end
+  end
+
   test "treats options that are not a literal list as not given" do
     index = string_to_ast("create index(:recipes, [:cuisine], opts)")
     index_many_columns = string_to_ast("create index(:recipes, [:a, :b, :c, :d], opts())")

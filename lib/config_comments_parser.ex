@@ -3,10 +3,8 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
   require Logger
 
   def parse(source_code) do
-    {:ok, stream} = StringIO.open(source_code)
-
-    stream
-    |> IO.binstream(:line)
+    source_code
+    |> String.split("\n")
     |> Stream.with_index(1)
     |> Stream.filter(fn {content, _line} ->
       Regex.match?(~r/\s*#\s*excellent_migrations.*/, content)

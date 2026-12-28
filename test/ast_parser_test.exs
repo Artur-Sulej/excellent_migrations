@@ -105,6 +105,27 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [] == AstParser.parse(ast7)
   end
 
+  test "detects reference added using if not exists" do
+    ast =
+      string_to_ast("""
+      alter table(:recipes) do
+        add_if_not_exists :ingredient_id, references(:ingredients)
+        add_if_not_exists :ingredient_id, references(:ingredients), null: true
+        add_if_not_exists :ingredient_id, references(:ingredients, on_delete: :delete_all)
+        add_if_not_exists :ingredient_id, references(:ingredients, validate: true), null: true
+        add_if_not_exists :ingredient_id, references(:ingredients, validate: false)
+        add_if_not_exists :ingredient_id, references(:ingredients, validate: false), null: true
+      end
+      """)
+
+    assert [
+             column_reference_added: 2,
+             column_reference_added: 3,
+             column_reference_added: 4,
+             column_reference_added: 5
+           ] == AstParser.parse(ast)
+  end
+
   test "detects check constraint added" do
     ast =
       string_to_ast(~s"""

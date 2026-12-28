@@ -5,6 +5,8 @@ defmodule ExcellentMigrations.AstParser do
   @index_functions [:create, :create_if_not_exists, :drop, :drop_if_exists]
   @index_types [:index, :unique_index]
 
+  @reference_functions [:add, :add_if_not_exists, :modify]
+
   @repo_insert_operations [:insert, :insert!, :insert_all, :insert_or_update, :insert_or_update!]
   @repo_update_operations [:update, :update!, :update_all]
   @repo_delete_operations [:delete, :delete!, :delete_all]
@@ -155,7 +157,7 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_column_type_changed(_), do: []
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}]})
-       when fun_name in [:add, :modify] do
+       when fun_name in @reference_functions do
     if get_option(options, :validate) == false do
       []
     else
@@ -164,7 +166,7 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, [_, options]}, _]})
-       when fun_name in [:add, :modify] do
+       when fun_name in @reference_functions do
     if get_option(options, :validate) == false do
       []
     else
@@ -173,12 +175,12 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, _}]})
-       when fun_name in [:add, :modify] do
+       when fun_name in @reference_functions do
     [{:column_reference_added, Keyword.get(location, :line)}]
   end
 
   defp detect_column_reference_added({fun_name, location, [_, {:references, _, _}, _]})
-       when fun_name in [:add, :modify] do
+       when fun_name in @reference_functions do
     [{:column_reference_added, Keyword.get(location, :line)}]
   end
 

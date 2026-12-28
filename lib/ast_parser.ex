@@ -7,6 +7,12 @@ defmodule ExcellentMigrations.AstParser do
 
   @reference_functions [:add, :add_if_not_exists, :modify]
 
+  # They return the same value for all rows, so Postgres doesn't have to rewrite the table
+  @stable_sql_functions ~w(
+    cast current_time current_timestamp date_trunc localtime localtimestamp now
+    statement_timestamp timezone transaction_timestamp
+  )
+
   @repo_insert_operations [:insert, :insert!, :insert_all, :insert_or_update, :insert_or_update!]
   @repo_update_operations [:update, :update!, :update_all]
   @repo_delete_operations [:delete, :delete!, :delete_all]
@@ -144,10 +150,30 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_volatile_default_on_add_in_alter(_), do: []
 
   defp detect_fragment_default(options, location) do
-    case Keyword.get(options, :default) do
-      {:fragment, _, _} -> [{:column_volatile_default, Keyword.get(location, :line)}]
-      _ -> []
+    if options |> Keyword.get(:default) |> volatile?() do
+      [{:column_volatile_default, Keyword.get(location, :line)}]
+    else
+      []
     end
+  end
+
+  defp volatile?({:fragment, _, [sql]}) when is_binary(sql), do: calls_volatile_function?(sql)
+
+  defp volatile?({:fragment, _, [{sigil, _, [{:<<>>, _, [sql]}, _]}]})
+       when sigil in [:sigil_s, :sigil_S] and is_binary(sql),
+       do: calls_volatile_function?(sql)
+
+  # SQL that can't be read from AST may be volatile
+  defp volatile?({:fragment, _, _}), do: true
+  defp volatile?(_), do: false
+
+  defp calls_volatile_function?(sql) do
+    sql_without_strings = String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
+    sql_without_casts = String.replace(sql_without_strings, ~r/::\s*\w+\s*\(\s*\d[\d\s,]*\)/, "")
+
+    ~r/([\w."]+)\s*\(/
+    |> Regex.scan(sql_without_casts, capture: :all_but_first)
+    |> Enum.any?(fn [function] -> String.downcase(function) not in @stable_sql_functions end)
   end
 
   defp detect_column_type_changed({:modify, location, _}) do

@@ -6,6 +6,7 @@
   are safe on supported versions
 - Optional checks, turned on with config option `enable_checks`:
   - `index_dropped`: index dropped in `up` or `change`
+  - `migration_not_reversible`: `up` without `down` or an operation in `change` that Ecto can't reverse
   - `string_column_added`: column with type `:string` instead of `:text`
 - Detecting stored generated columns and identity columns added to an existing table
 - Detecting `:serial` and `:bigserial` columns added to an existing table

@@ -24,6 +24,7 @@ defmodule ExcellentMigrations.Runner do
           | :index_not_concurrently
           | :json_column_added
           | :many_columns_index
+          | :migration_not_reversible
           | :not_null_added
           | :operation_delete
           | :operation_insert

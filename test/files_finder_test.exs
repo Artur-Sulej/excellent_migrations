@@ -35,6 +35,27 @@ defmodule ExcellentMigrations.FilesFinderTest do
       assert path in FilesFinder.get_migrations_paths([])
     end
 
+    test "handles wildcards" do
+      expected = Path.wildcard("test/example_migrations/*.exs")
+
+      for folder <- [
+            "test/*_migrations",
+            "te?t/example_migrations",
+            "{test,priv}/{example,other}_migrations",
+            "**/example_migrations"
+          ] do
+        assert expected == FilesFinder.get_migrations_paths(migrations_paths: [folder]), folder
+      end
+    end
+
+    test "raises on invalid folders" do
+      for folders <- ["priv/repo/migrations", ["."], ["./"], [""], [File.cwd!()], [:migrations]] do
+        assert_raise ArgumentError, ~r/invalid :migrations_paths/, fn ->
+          FilesFinder.get_migrations_paths(migrations_paths: folders)
+        end
+      end
+    end
+
     test "warns about folders without migrations" do
       log =
         capture_log(fn ->
@@ -67,6 +88,19 @@ defmodule ExcellentMigrations.FilesFinderTest do
       assert FilesFinder.relevant_file?("apps/cookbook/priv/tenants/#{@migration}", config)
       refute FilesFinder.relevant_file?("priv/data_migrations/#{@migration}", config)
       refute FilesFinder.relevant_file?("priv/other_repo/migrations/#{@migration}", config)
+    end
+
+    test "handles wildcards" do
+      config = [migrations_paths: ["apps/*/priv/{repo,tenant}/migrations"]]
+
+      assert FilesFinder.relevant_file?("apps/shop/priv/repo/migrations/#{@migration}", config)
+      assert FilesFinder.relevant_file?("apps/shop/priv/tenant/migrations/#{@migration}", config)
+      refute FilesFinder.relevant_file?("apps/shop/priv/other/migrations/#{@migration}", config)
+      refute FilesFinder.relevant_file?("apps/a/b/priv/repo/migrations/#{@migration}", config)
+
+      config = [migrations_paths: ["priv/a,b/migration[s]"]]
+      assert FilesFinder.relevant_file?("priv/a,b/migrations/#{@migration}", config)
+      refute FilesFinder.relevant_file?("priv/b/migrations/#{@migration}", config)
     end
 
     test "accepts only migrations newer than start_after" do

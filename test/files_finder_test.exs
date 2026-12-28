@@ -42,10 +42,25 @@ defmodule ExcellentMigrations.FilesFinderTest do
             "test/*_migrations",
             "te?t/example_migrations",
             "{test,priv}/{example,other}_migrations",
-            "**/example_migrations"
+            "**/example_migrations",
+            "test/**/example_migrations",
+            "[^t]est/example_migrations"
           ] do
         assert expected == FilesFinder.get_migrations_paths(migrations_paths: [folder]), folder
       end
+    end
+
+    @tag :tmp_dir
+    test "handles special characters in names of top-level folders", %{tmp_dir: tmp_dir} do
+      for name <- ["{open", "{{app_name}}", "[slug]", "a*b"] do
+        folder = Path.join([tmp_dir, name, "priv/repo/migrations"])
+        File.mkdir_p!(folder)
+        File.write!(Path.join(folder, @migration), "")
+      end
+
+      script = "IO.inspect(length(ExcellentMigrations.FilesFinder.get_migrations_paths([])))"
+      ebin = to_string(:code.lib_dir(:excellent_migrations)) <> "/ebin"
+      assert {"4\n", 0} == System.cmd("elixir", ["-pa", ebin, "-e", script], cd: tmp_dir)
     end
 
     test "raises on invalid folders" do
@@ -113,6 +128,23 @@ defmodule ExcellentMigrations.FilesFinderTest do
       config = [migrations_paths: ["priv/a,b/migration[s]"]]
       assert FilesFinder.relevant_file?("priv/a,b/migrations/#{@migration}", config)
       refute FilesFinder.relevant_file?("priv/b/migrations/#{@migration}", config)
+    end
+
+    test "matches wildcards the same way as Path.wildcard/1" do
+      for {folder, path, expected} <- [
+            {"priv/repo/**/migrations", "priv/repo/migrations", true},
+            {"priv/repo/**/migrations", "priv/repo/a/b/migrations", true},
+            {"priv/**/migrations", "priv/migrations", true},
+            {"**/migrations", "migrations", true},
+            {"priv/**", "priv/repo", true},
+            {"priv/*/migrations", "priv/migrations", false},
+            {"priv/[^r]*/migrations", "priv/repo/migrations", true},
+            {"priv/[^r]*/migrations", "priv/tenant/migrations", false},
+            {"priv/a.b/migrations", "priv/a_b/migrations", false}
+          ] do
+        actual = FilesFinder.relevant_file?("#{path}/#{@migration}", migrations_paths: [folder])
+        assert expected == actual, "#{folder} #{path}"
+      end
     end
 
     test "accepts only migrations newer than start_after" do

@@ -18,9 +18,9 @@ defmodule ExcellentMigrations.FilesFinder do
       created_after?(path, config[:start_after])
   end
 
-  defp wildcards(nil), do: ["**/migrations/*.exs"]
-
   # Ecto runs migrations from nested folders too
+  defp wildcards(nil), do: ["**/migrations/**/*.exs"]
+
   defp wildcards(folders) do
     for folder <- folders, prefix <- ["", "**/"] do
       prefix <> normalize(folder) <> "/**/*.exs"

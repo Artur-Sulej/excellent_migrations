@@ -24,8 +24,19 @@ defmodule ExcellentMigrations.FilesFinderTest do
       assert "test/example_migrations/#{@migration}" in paths
     end
 
+    @tag :tmp_dir
+    test "by default finds migrations in nested folders", %{tmp_dir: tmp_dir} do
+      nested = Path.join(tmp_dir, "migrations/2019")
+      File.mkdir_p!(nested)
+      File.write!(Path.join(nested, @migration), "")
+
+      path = Path.relative_to_cwd(Path.join(nested, @migration))
+      assert path in FilesFinder.get_migrations_paths([])
+    end
+
     test "does not match a part of a folder name" do
-      assert [] == FilesFinder.get_migrations_paths(migrations_paths: ["migrations"])
+      paths = FilesFinder.get_migrations_paths(migrations_paths: ["migrations"])
+      refute Enum.any?(paths, &String.contains?(&1, "example_migrations"))
     end
   end
 

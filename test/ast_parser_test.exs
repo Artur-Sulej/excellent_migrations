@@ -403,14 +403,14 @@ defmodule ExcellentMigrations.AstParserTest do
     ast_add_column2 =
       string_to_ast("""
       alter table("recipes") do
-        add(:timestamp, :uuid, default: fragment("now()"))
+        add(:timestamp, :utc_datetime, default: fragment("clock_timestamp()"))
       end
       """)
 
     ast_create_empty_table =
       string_to_ast("""
       create table("recipes") do
-        add(:timestamp, :uuid, default: fragment("now()"))
+        add(:timestamp, :utc_datetime, default: fragment("clock_timestamp()"))
       end
       """)
 
@@ -432,6 +432,44 @@ defmodule ExcellentMigrations.AstParserTest do
 
     assert [column_added_with_default: 3, column_volatile_default: 3] ==
              AstParser.parse(ast_multiple_columns)
+  end
+
+  test "does not detect volatile default if it is the same for all rows" do
+    for sql <- [
+          ~S|"now()"|,
+          ~S|"NOW ( )"|,
+          ~S|"CURRENT_TIMESTAMP"|,
+          ~S|"CURRENT_TIMESTAMP(0)"|,
+          ~S|"(now() at time zone 'utc')"|,
+          ~S|"timezone('utc', now())"|,
+          ~S|"date_trunc('second', now()) + interval '1 day'"|,
+          ~S|"'{}'::jsonb"|,
+          ~S|"ARRAY[]::text[]"|,
+          ~S|"'abc'::varchar(10)"|,
+          ~S|"'random()'"|,
+          ~S|"'it''s random()'"|,
+          ~S|~s(now(\))|
+        ] do
+      assert [column_added_with_default: 2] == parse_column_with_default(sql), sql
+    end
+  end
+
+  test "detects volatile default inside of other expressions" do
+    for sql <- [
+          ~S|"gen_random_uuid()"|,
+          ~S|"public.uuid_generate_v4 ()"|,
+          ~S|"now() + random() * interval '1 day'"|,
+          ~S|"md5(random()::text)"|,
+          ~S|"'a'::text \|\| clock_timestamp()"|,
+          ~S|"nextval('recipes_seq')"|,
+          ~S|~s(random(\))|,
+          ~S|"#{function}()"|,
+          ~S|sql|
+        ] do
+      assert [column_added_with_default: 2, column_volatile_default: 2] ==
+               parse_column_with_default(sql),
+             sql
+    end
   end
 
   test "detects column added with default using if not exists" do
@@ -552,6 +590,16 @@ defmodule ExcellentMigrations.AstParserTest do
 
     assert [column_reference_added: 3, column_reference_added: 4, column_type_changed: 5] ==
              AstParser.parse(alter_table)
+  end
+
+  defp parse_column_with_default(sql) do
+    """
+    alter table(:recipes) do
+      add :value, :text, null: false, default: fragment(#{sql})
+    end
+    """
+    |> string_to_ast()
+    |> AstParser.parse()
   end
 
   defp safety_assured_ast do

@@ -364,7 +364,9 @@ To avoid a potentially lengthy update operation, particularly if you intend to f
 1. insert the correct values using `UPDATE` query
 1. only then add any desired default
 
-Also creating a new table with column with volatile default is safe, because it does not contain any records. 
+Also creating a new table with column with volatile default is safe, because it does not contain any records.
+
+Defaults that are the same for all rows, e.g. `now()`, `CURRENT_TIMESTAMP` or `'{}'::jsonb`, are not volatile, so they are not reported by this check.
 
 ---
 

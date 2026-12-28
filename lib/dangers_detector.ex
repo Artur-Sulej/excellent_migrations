@@ -8,7 +8,8 @@ defmodule ExcellentMigrations.DangersDetector do
     AstParser,
     AstParserFullDetections,
     ConfigCommentsParser,
-    DangersFilter
+    DangersFilter,
+    PipelinesParser
   }
 
   @type ast :: list | tuple | atom | String.t()
@@ -79,7 +80,14 @@ defmodule ExcellentMigrations.DangersDetector do
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
     skipped_types = Application.get_env(:excellent_migrations, :skip_checks, [])
-    DangersFilter.filter_dangers(parsed_dangers, parsed_safety_assured, skipped_types)
+    start_lines = PipelinesParser.parse(source_code)
+
+    DangersFilter.filter_dangers(
+      parsed_dangers,
+      parsed_safety_assured,
+      skipped_types,
+      start_lines
+    )
   end
 
   # Rewrites `a |> b(c)` as `b(a, c)`, so that the parsers have only one form to match.

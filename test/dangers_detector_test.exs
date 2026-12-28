@@ -71,4 +71,91 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [table_dropped: 3] ==
              DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
+
+  describe "safety assured for next line above a multi-line pipeline" do
+    test "skips danger when the pipeline starts in the next line" do
+      assert [] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               :dumplings
+               |> index(
+                 [:dough],
+                 name: :dumplings_dough
+               )
+               |> create()
+               """)
+
+      assert [] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line table_dropped
+               table(:dumplings)
+               |> drop()
+               """)
+
+      assert [] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line operation_update
+               Dumpling
+               |> where(dough: nil)
+               |> Cookbook.Repo.update_all(set: [dough: "thin"])
+               """)
+
+      assert [] ==
+               detect_dangers(~S'''
+               # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+               """
+               UPDATE dumplings
+               SET dough = 'thin'
+               """
+               |> execute()
+               ''')
+    end
+
+    test "skips danger when the dangerous call is in the next line" do
+      assert [] ==
+               detect_dangers("""
+               :dumplings
+               |> index([:dough])
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               |> create()
+               """)
+    end
+
+    test "handles comments for many danger types" do
+      assert [] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line many_columns_index
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               :dumplings
+               |> index([:dough, :filling, :size, :sauce])
+               |> create()
+               """)
+    end
+
+    test "leaves dangers of other types, from other pipelines and from nested code" do
+      assert [index_not_concurrently: 4, index_not_concurrently: 8, raw_sql_executed: 13] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line table_dropped
+               :dumplings
+               |> index([:dough])
+               |> create()
+               # excellent_migrations:safety-assured-for-next-line table_dropped
+               :dumplings
+               |> index([:filling])
+               |> create()
+
+               # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+               queries()
+               |> Enum.each(fn query ->
+                 execute(query)
+               end)
+               """)
+    end
+  end
+
+  defp detect_dangers(source_code) do
+    source_code
+    |> Code.string_to_quoted!()
+    |> DangersDetector.detect_dangers(source_code)
+  end
 end

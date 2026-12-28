@@ -788,6 +788,9 @@ defmodule Cookbook.AddTypeToRecipesWithDefault do
 end
 ```
 
+For a pipeline spanning multiple lines, put the comment above its first line or directly above the
+line with the dangerous call.
+
 Ignoring checks for the whole file:
 
 ```elixir

@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.ReversibilityParser do
   @moduledoc false
+  alias ExcellentMigrations.Options
 
   # Finds operations that Ecto can't reverse in function `change` and functions `up` without `down`.
   # It needs AST with function `down`.
@@ -60,7 +61,7 @@ defmodule ExcellentMigrations.ReversibilityParser do
     not_reversible(meta)
   end
 
-  defp find_irreversible({:alter, _, [{:table, _, _}, _]} = ast) do
+  defp find_irreversible({:alter, _, [_table, _]} = ast) do
     collect(ast, &find_irreversible_in_alter/1)
   end
 
@@ -74,13 +75,7 @@ defmodule ExcellentMigrations.ReversibilityParser do
   end
 
   defp find_irreversible_in_alter({:modify, meta, [_column, _type | options]}) do
-    case options do
-      [options] when is_list(options) ->
-        if Keyword.has_key?(options, :from), do: [], else: not_reversible(meta)
-
-      _ ->
-        not_reversible(meta)
-    end
+    if options |> List.first() |> Options.get(:from), do: [], else: not_reversible(meta)
   end
 
   defp find_irreversible_in_alter(_), do: []

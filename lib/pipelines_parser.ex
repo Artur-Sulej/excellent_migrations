@@ -19,7 +19,7 @@ defmodule ExcellentMigrations.PipelinesParser do
 
   defp collect_start_line({:|>, _, [left, {_, meta, args}]} = pipeline, acc) do
     # A danger in arguments, e.g. in an anonymous function, is not a part of the pipeline
-    if AstParser.parse(args) == [] do
+    if args |> unwrap_literals() |> AstParser.parse() == [] do
       start_line = left |> first_operand() |> first_line()
       {pipeline, Map.put_new(acc, Keyword.get(meta, :line), start_line)}
     else
@@ -28,6 +28,13 @@ defmodule ExcellentMigrations.PipelinesParser do
   end
 
   defp collect_start_line(code_part, acc), do: {code_part, acc}
+
+  defp unwrap_literals(ast) do
+    Macro.postwalk(ast, fn
+      {:__block__, _, [literal]} when not is_tuple(literal) or tuple_size(literal) == 2 -> literal
+      code_part -> code_part
+    end)
+  end
 
   defp first_operand({:|>, _, [left, _]}), do: first_operand(left)
   defp first_operand(code_part), do: code_part

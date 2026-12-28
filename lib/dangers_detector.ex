@@ -82,16 +82,16 @@ defmodule ExcellentMigrations.DangersDetector do
   def detect_dangers(ast, source_code, opts \\ []) do
     config = :excellent_migrations |> Application.get_all_env() |> Keyword.merge(opts)
 
+    skipped_types = Keyword.get(config, :skip_checks, []) ++ disabled_optional_types(config)
+
     parsed_dangers =
       ast
       |> AstNormalizer.expand_pipes()
-      |> AstNormalizer.read_concatenated_lists()
       |> parse_dangers(config)
       |> DatabaseConfig.reject_safe_operations(config[:database])
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code)
-    skipped_types = Keyword.get(config, :skip_checks, []) ++ disabled_optional_types(config)
-    start_lines = PipelinesParser.parse(source_code)
+    start_lines = start_lines(source_code, parsed_safety_assured)
 
     DangersFilter.filter_dangers(
       parsed_dangers,
@@ -104,9 +104,18 @@ defmodule ExcellentMigrations.DangersDetector do
   defp parse_dangers(ast, config) do
     checked_ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
 
+    check_reversibility? = :migration_not_reversible in Keyword.get(config, :enable_checks, [])
+
     AstParser.parse(checked_ast) ++
       AstParserFullDetections.parse(checked_ast) ++
-      ReversibilityParser.parse(ast)
+      if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
+  end
+
+  # They are needed only for comments that apply to the next line
+  defp start_lines(source_code, safety_assured) do
+    if Enum.any?(safety_assured, fn {_type, line} -> is_integer(line) end),
+      do: PipelinesParser.parse(source_code),
+      else: %{}
   end
 
   defp disabled_optional_types(config) do

@@ -266,7 +266,7 @@ In the second migration
 
 ```elixir
 def change do
-  execute "ALTER TABLE recipes VALIDATE CONSTRAINT cookbook_id_fkey", ""
+  execute "ALTER TABLE recipes VALIDATE CONSTRAINT recipes_cookbook_id_fkey", ""
   # Obtains a ShareUpdateExclusiveLock which doesn't block reads or writes
 end
 ```

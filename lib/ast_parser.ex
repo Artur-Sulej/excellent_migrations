@@ -9,7 +9,7 @@ defmodule ExcellentMigrations.AstParser do
 
   @reference_functions [:add, :add_if_not_exists, :modify]
 
-  @serial_types [:smallserial, :serial, :bigserial]
+  @serial_types [:smallserial, :serial, :bigserial, :serial2, :serial4, :serial8]
 
   # They return the same value for all rows, so Postgres doesn't have to rewrite the table
   @stable_sql_functions ~w(
@@ -32,8 +32,28 @@ defmodule ExcellentMigrations.AstParser do
                            @repo_update_operations ++ @repo_delete_operations
 
   def parse(ast) do
-    new_tables = NewTables.find(ast)
-    traverse_ast(ast, &detect_dangers(&1, new_tables))
+    # Each function has its own new tables. The initial ones are for code outside of functions.
+    outside = NewTables.find(ast)
+
+    {_ast, {dangers, _}} =
+      Macro.traverse(
+        ast,
+        {[], outside},
+        fn
+          {:def, _, [_, [{:do, body} | _]]} = function, {dangers, _} ->
+            {function, {dangers, NewTables.find(body)}}
+
+          code_part, acc ->
+            {code_part, acc}
+        end,
+        fn code_part, {dangers, new_tables} ->
+          new_dangers = dangers ++ detect_dangers(code_part, new_tables)
+          new_tables = if match?({:def, _, _}, code_part), do: outside, else: new_tables
+          {code_part, {new_dangers, new_tables}}
+        end
+      )
+
+    dangers
   end
 
   defp traverse_ast(ast, detect_fun) do
@@ -190,9 +210,11 @@ defmodule ExcellentMigrations.AstParser do
     end)
   end
 
-  # Strings with a backslash are left, because it's not known if it escapes the next character
+  # With a backslash or a comment it's not known where strings end, so they are left
   defp remove_strings(sql) do
-    if String.contains?(sql, "\\"), do: sql, else: String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
+    if String.contains?(sql, ["\\", "--", "/*"]),
+      do: sql,
+      else: String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
   end
 
   defp detect_column_type_changed({:modify, location, _}) do
@@ -249,8 +271,8 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_json_column_added(_), do: []
 
   # If `size` is given, the limit is intentional
-  defp detect_string_column_added({fun_name, location, [_, :string | options]})
-       when fun_name in [:add, :add_if_not_exists] do
+  defp detect_string_column_added({fun_name, location, [_, type | options]})
+       when fun_name in [:add, :add_if_not_exists] and type in [:string, {:array, :string}] do
     if options |> List.first() |> get_option(:size) do
       []
     else

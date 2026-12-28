@@ -469,6 +469,7 @@ defmodule ExcellentMigrations.AstParserTest do
         add :number2, :bigserial, null: false
         add_if_not_exists :number3, :smallserial
         add :number4, :integer
+        add :number5, :serial8
       end
       """)
 
@@ -479,8 +480,12 @@ defmodule ExcellentMigrations.AstParserTest do
       end
       """)
 
-    assert [column_volatile_default: 2, column_volatile_default: 3, column_volatile_default: 4] ==
-             AstParser.parse(ast)
+    assert [
+             column_volatile_default: 2,
+             column_volatile_default: 3,
+             column_volatile_default: 4,
+             column_volatile_default: 6
+           ] == AstParser.parse(ast)
 
     assert [] == AstParser.parse(ast_create_empty_table)
   end
@@ -493,6 +498,7 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"md5(random()::text)"|,
           ~S|"'a'::text \|\| clock_timestamp()"|,
           ~S|"nextval('recipes_seq')"|,
+          ~S|"now()::text -- it's\n \|\| random() -- it's"|,
           ~S|"losowość()"|,
           ~S|"gen$()"|,
           ~S|"random_string(10)"|,
@@ -701,6 +707,38 @@ defmodule ExcellentMigrations.AstParserTest do
         ast = string_to_ast("create index(:recipes, [:name])\n" <> condition)
         assert [index_not_concurrently: 1] == AstParser.parse(ast), condition
       end
+    end
+
+    test "detects dangers in tables created in other functions" do
+      ast =
+        string_to_ast("""
+        defmodule Other do
+          def change, do: create(table(:recipes))
+        end
+
+        defmodule AddIndex do
+          def change do
+            create index(:recipes, [:name])
+          end
+
+          defp unused, do: create(table(:recipes))
+        end
+        """)
+
+      assert [index_not_concurrently: 7] == AstParser.parse(ast)
+    end
+
+    test "detects dangers if a table is renamed to a name that can't be read" do
+      ast =
+        string_to_ast("""
+        def change do
+          create table(:recipes)
+          rename table(:big), to: table(name)
+          create index(:recipes, [:name])
+        end
+        """)
+
+      assert [table_renamed: 3, index_not_concurrently: 4] == AstParser.parse(ast)
     end
 
     test "detects dangers if it is not known that the table is new" do

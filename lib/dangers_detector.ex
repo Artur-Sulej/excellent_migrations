@@ -102,31 +102,24 @@ defmodule ExcellentMigrations.DangersDetector do
   end
 
   defp parse_dangers(ast, config) do
-    {ast_without_down, down} = AstNormalizer.split_down(ast)
+    checked_ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
 
-    dangers_in_file =
-      if config[:check_down] do
-        # Parsed separately, because e.g. a table created in `down` is not new in `up`
-        AstParser.parse(ast_without_down) ++
-          AstParser.parse(down) ++ AstParserFullDetections.parse(ast)
-      else
-        AstParser.parse(ast_without_down) ++ AstParserFullDetections.parse(ast_without_down)
-      end
-
-    dangers_in_file ++ ReversibilityParser.parse(ast)
+    AstParser.parse(checked_ast) ++
+      AstParserFullDetections.parse(checked_ast) ++
+      ReversibilityParser.parse(ast)
   end
 
   defp disabled_optional_types(config) do
     enabled_types = Keyword.get(config, :enable_checks, [])
 
-    case enabled_types -- @optional_types do
-      [] ->
-        @optional_types -- enabled_types
+    if is_list(enabled_types) and Enum.all?(enabled_types, &(&1 in @optional_types)) do
+      @optional_types -- enabled_types
+    else
+      raise ArgumentError, """
+      invalid :enable_checks in :excellent_migrations config: #{inspect(enabled_types)}
 
-      unknown_types ->
-        raise ArgumentError,
-              "unknown :enable_checks in :excellent_migrations config: #{inspect(unknown_types)}, " <>
-                "expected some of: #{inspect(@optional_types)}"
+      Expected a list with some of: #{inspect(@optional_types)}
+      """
     end
   end
 end

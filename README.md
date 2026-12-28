@@ -135,6 +135,7 @@ Best practices:
 
 - [Adding a `string` column](#adding-a-string-column)
 - [Dropping an index](#dropping-an-index)
+- [Irreversible migration](#irreversible-migration)
 
 You can also [disable specific checks](#disable-checks).
 
@@ -888,6 +889,42 @@ end
 
 ---
 
+### Irreversible migration
+
+This check is [optional](#optional-checks).
+
+If a migration can't be reversed, `mix ecto.rollback` fails. It happens when there is `up` without `down`, or when `change` has an operation that Ecto can't reverse, e.g. `execute/1`, `remove/1`, `modify` without `:from` or dropping a table.
+
+**BAD ❌**
+
+```elixir
+def change do
+  execute "CREATE EXTENSION citext"
+
+  alter table("recipes") do
+    remove :size
+    modify :name, :citext
+  end
+end
+```
+
+**GOOD ✅**
+
+Tell Ecto how to reverse each operation, or use `up` and `down`.
+
+```elixir
+def change do
+  execute "CREATE EXTENSION citext", "DROP EXTENSION citext"
+
+  alter table("recipes") do
+    remove :size, :integer
+    modify :name, :citext, from: :text
+  end
+end
+```
+
+---
+
 ## Assuring safety
 
 To mark an operation in a migration as safe use config comment. It will be ignored during analysis.
@@ -943,6 +980,7 @@ Possible operation types are:
 * `index_not_concurrently`
 * `json_column_added`
 * `many_columns_index`
+* `migration_not_reversible`
 * `not_null_added`
 * `operation_delete`
 * `operation_insert`
@@ -965,7 +1003,7 @@ config :excellent_migrations, skip_checks: [:raw_sql_executed, :not_null_added]
 Some checks are a matter of preference, so they are turned off by default. Turn them on with:
 
 ```elixir
-config :excellent_migrations, enable_checks: [:string_column_added, :index_dropped]
+config :excellent_migrations, enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]
 ```
 
 ## Checking `down`

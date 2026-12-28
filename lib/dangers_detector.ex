@@ -11,7 +11,8 @@ defmodule ExcellentMigrations.DangersDetector do
     ConfigCommentsParser,
     DatabaseConfig,
     DangersFilter,
-    PipelinesParser
+    PipelinesParser,
+    ReversibilityParser
   }
 
   @type ast :: list | tuple | atom | String.t()
@@ -31,6 +32,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :index_not_concurrently
           | :json_column_added
           | :many_columns_index
+          | :migration_not_reversible
           | :not_null_added
           | :operation_delete
           | :operation_insert
@@ -43,7 +45,7 @@ defmodule ExcellentMigrations.DangersDetector do
   @type line :: integer
 
   # Reported only if they are listed in `enable_checks`
-  @optional_types [:index_dropped, :string_column_added]
+  @optional_types [:index_dropped, :migration_not_reversible, :string_column_added]
 
   @doc """
   Traverses `ast` and finds potentially dangerous database operations. Returns keyword list
@@ -80,13 +82,14 @@ defmodule ExcellentMigrations.DangersDetector do
   def detect_dangers(ast, source_code, opts \\ []) do
     config = :excellent_migrations |> Application.get_all_env() |> Keyword.merge(opts)
 
-    ast = AstNormalizer.expand_pipes(ast)
-    ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
+    full_ast = AstNormalizer.expand_pipes(ast)
+    ast = if config[:check_down], do: full_ast, else: AstNormalizer.remove_down(full_ast)
 
     parsed_dangers =
       [
         AstParser.parse(ast),
-        AstParserFullDetections.parse(ast)
+        AstParserFullDetections.parse(ast),
+        ReversibilityParser.parse(full_ast)
       ]
       |> Enum.concat()
       |> DatabaseConfig.reject_safe_operations(config[:database])

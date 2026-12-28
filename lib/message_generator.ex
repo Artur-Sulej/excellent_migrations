@@ -21,6 +21,7 @@ defmodule ExcellentMigrations.MessageGenerator do
     index_not_concurrently: "adding-an-index-non-concurrently",
     json_column_added: "adding-a-json-column",
     many_columns_index: "keeping-non-unique-indexes-to-three-columns-or-less",
+    migration_not_reversible: "irreversible-migration",
     not_null_added: "setting-not-null-on-an-existing-column",
     operation_delete: "backfilling-data",
     operation_insert: "backfilling-data",

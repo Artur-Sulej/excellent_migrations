@@ -17,7 +17,7 @@ in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:excellent_migrations, "~> 0.1", only: [:dev, :test], runtime: false}
+    {:excellent_migrations, "~> 0.2", only: [:dev, :test], runtime: false}
   ]
 end
 ```
@@ -86,7 +86,7 @@ explanation:
 
 ```
 [warning] Index not concurrently in priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
-  https://github.com/Artur-Sulej/excellent_migrations/blob/v0.1.10/README.md#adding-an-index-non-concurrently
+  https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.0/README.md#adding-an-index-non-concurrently
 ```
 
 ### migration task

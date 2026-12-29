@@ -5,7 +5,8 @@
 ## [0.2.2] - 2026-12-29
 ### Added
 - Warning about unknown types in config comments, e.g. `index_not_concurently`, with a suggestion of a
-  similar one. Such types are ignored, like before
+  similar one. Such types are ignored, like before. A reason written after a type is reported too, so put it
+  in a separate comment above
 
 ### Fixed
 - Warnings about config comments no longer break output of `mix credo --format json`

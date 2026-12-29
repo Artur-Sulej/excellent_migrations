@@ -42,6 +42,21 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
              |> IO.iodata_to_binary()
   end
 
+  test "README has a real example of a report" do
+    report =
+      for path <- [
+            "priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4",
+            "priv/repo/migrations/20211026080012_create_index_on_recipes.exs:7"
+          ] do
+        [path, line] = String.split(path, ":")
+        %{type: :index_not_concurrently, path: path, line: line}
+      end
+      |> MessageGenerator.build_report("warning", "deps/excellent_migrations/README.md")
+      |> IO.iodata_to_binary()
+
+    assert @readme =~ "```\n#{report}\n```"
+  end
+
   test "builds a message in one line" do
     assert "Json column added. In Postgres, type `json` has no equality operator, so queries with " <>
              "`SELECT DISTINCT` can fail. Fix: Use `:jsonb`. More: https://github.com/Artur-Sulej/" <>

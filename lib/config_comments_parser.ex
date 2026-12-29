@@ -30,7 +30,8 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
     []
   end
 
-  # Returns nil for an unknown type
+  # An unknown type is nil and it's not removed, because `DangersFilter` needs lines of all comments. A
+  # comment above it applies to the line below both of them.
   defp read_types(string, place) do
     words = String.split(string, [" ", ",", "\t", "\r"], trim: true)
     types = Enum.map(words, &read_type/1)

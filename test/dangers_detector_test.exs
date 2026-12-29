@@ -22,6 +22,16 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [] == DangersDetector.detect_dangers(ast, source_code)
   end
 
+  test "a comment with an unknown type doesn't break the comment above it" do
+    source_code = """
+    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+    # excellent_migrations:safety-assured-for-next-line raw_sql_executd
+    execute("DROP TABLE dumplings")
+    """
+
+    ExUnit.CaptureIO.capture_io(:stderr, fn -> assert [] == detect_dangers(source_code) end)
+  end
+
   test "skips dangers with safety assured config comments" do
     {ast, source_code} =
       get_ast_and_source("20191026103009_safety_assured_with_config_comments.exs")

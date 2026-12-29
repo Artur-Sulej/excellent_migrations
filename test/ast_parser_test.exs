@@ -738,6 +738,17 @@ defmodule ExcellentMigrations.AstParserTest do
                AstParser.parse(ast)
     end
 
+    test "handles a renamed index" do
+      ast =
+        string_to_ast("""
+        create table(:recipes)
+        rename index(:ingredients, [:name]), to: "ingredients_name"
+        create index(:recipes, [:name])
+        """)
+
+      assert [] == AstParser.parse(ast)
+    end
+
     test "detects dangers in tables created conditionally" do
       for condition <- [
             "unless table_exists?(), do: create(table(:recipes))",

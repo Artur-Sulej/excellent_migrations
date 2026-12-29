@@ -24,6 +24,9 @@ defmodule ExcellentMigrations.NewTables do
   defp find_renamed(function_body) do
     {_ast, renamed} =
       Macro.prewalk(function_body, [], fn
+        {:rename, _, [{:index, _, _}, _]} = code_part, acc ->
+          {code_part, acc}
+
         {:rename, _, [_table, [to: new_table]]} = code_part, acc ->
           {code_part, [key(new_table) | acc]}
 

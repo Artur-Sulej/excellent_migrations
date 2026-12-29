@@ -97,20 +97,13 @@ defmodule ExcellentMigrations.AstParser do
   defp detect_rewriting(ast) do
     columns = collect(ast, &added_column/1)
 
-    for(
-      %{default: {:ok, default}, meta: meta} <- columns,
-      do: {DefaultParser.danger_type(default), meta[:line]}
-    ) ++
-      for(
-        column <- columns,
-        volatile?(column),
-        do: {:column_volatile_default, column.meta[:line]}
-      ) ++
-      for(
-        column <- columns,
-        generated?(column),
-        do: {:generated_column_added, column.meta[:line]}
-      )
+    with_default =
+      for %{default: {:ok, default}, meta: meta} <- columns,
+          do: {DefaultParser.danger_type(default), meta[:line]}
+
+    volatile = for c <- columns, volatile?(c), do: {:column_volatile_default, c.meta[:line]}
+    generated = for c <- columns, generated?(c), do: {:generated_column_added, c.meta[:line]}
+    with_default ++ volatile ++ generated
   end
 
   defp added_column({function, meta, [_, type | options]}) when function in @add_functions,
@@ -169,6 +162,7 @@ defmodule ExcellentMigrations.AstParser do
   defp repo?({:repo, _, args}), do: args in [nil, []]
   defp repo?(_), do: false
 
+  # `false` is a result of a condition, e.g. `type == :json && :json_column_added`
   defp danger(false, _meta), do: []
   defp danger(danger_type, meta), do: [{danger_type, meta[:line]}]
 

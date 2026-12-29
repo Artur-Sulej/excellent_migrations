@@ -1,5 +1,6 @@
 defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
-  use ExUnit.Case, async: true
+  # Folders are taken from application env, so tests can't be async
+  use ExUnit.Case
   import ExUnit.CaptureLog
   alias Mix.Tasks.ExcellentMigrations.CheckSafety
 
@@ -18,10 +19,14 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     refute log =~ @safe
   end
 
-  test "checks the whole project by default" do
-    # There are no folders named `migrations` with dangers in this project
-    log = capture_log(fn -> assert :ok == CheckSafety.run([]) end)
-    assert log =~ "No dangerous operations detected in migrations."
+  test "by default checks folders from config and logs all dangers" do
+    on_exit(fn -> Application.delete_env(:excellent_migrations, :migrations_paths) end)
+    Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
+
+    log = capture_log(fn -> assert {:shutdown, 1} == catch_exit(CheckSafety.run([])) end)
+
+    assert log =~ "Raw sql executed in #{@dangerous}:3"
+    assert log =~ "Table renamed in test/example_migrations/20191026103006_rename_table.exs"
   end
 
   test "logs that there are no dangers" do

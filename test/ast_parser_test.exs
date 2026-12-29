@@ -468,7 +468,8 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"(JSON_ARRAY())"|,
           ~S|"to_char(now(), 'YYYY')"|,
           ~S|"lower(trim(' A '))"|,
-          ~S|~s(now(\))|
+          ~S|~s(now(\))|,
+          ~S|~S(now(\))|
         ] do
       assert [column_added_with_default: 2] == parse_column_with_default(sql), sql
     end
@@ -824,6 +825,7 @@ defmodule ExcellentMigrations.AstParserTest do
         rename unique_index(:ingredients, [:name]), to: "ingredients_unique_name"
         rename ingredients_index, to: "ingredients_other_name"
         rename index(:ingredients, [:size]), to: :ingredients_size
+        rename unique_index(:ingredients, [:size]), to: :ingredients_unique_size
         create index(:recipes, [:name])
         """)
 
@@ -856,9 +858,14 @@ defmodule ExcellentMigrations.AstParserTest do
 
           defp unused, do: create(table(:recipes))
         end
+
+        defmodule CreateTable do
+          def change, do: create(table(:recipes))
+          defp add_index, do: create(index(:recipes, [:name]))
+        end
         """)
 
-      assert [index_not_concurrently: 7] == AstParser.parse(ast)
+      assert [index_not_concurrently: 7, index_not_concurrently: 15] == AstParser.parse(ast)
     end
 
     test "detects dangers if a table is renamed to a name that can't be read" do

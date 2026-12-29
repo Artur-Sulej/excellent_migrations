@@ -103,7 +103,7 @@ run `mix ecto.migrate`. If there are any, it will log errors and stop.
 
 All migrations are analyzed, also the ones that were already run, so in an existing project set
 [`start_after`](#existing-migrations) first. Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of
-them, only this folder is analyzed.
+them, only this folder is analyzed. Other options, e.g. `--repo`, don't change what is analyzed.
 
 ### Code
 

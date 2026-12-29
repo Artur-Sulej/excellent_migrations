@@ -91,6 +91,14 @@ defmodule ExcellentMigrations.FilesFinderTest do
       end
     end
 
+    test "raises if the only folder is in a dependency, because its files are skipped" do
+      assert File.dir?("deps/credo/lib")
+
+      assert_raise ArgumentError, ~r/are in dependencies/, fn ->
+        FilesFinder.get_migrations_paths(migrations_paths: ["deps/credo/lib"])
+      end
+    end
+
     test "warns if one of folders doesn't exist" do
       log =
         capture_log(fn ->
@@ -117,6 +125,28 @@ defmodule ExcellentMigrations.FilesFinderTest do
     test "does not match a part of a folder name" do
       config = [migrations_paths: ["migrations"]]
       refute FilesFinder.relevant_file?("test/example_migrations/#{@migration}", config)
+    end
+  end
+
+  describe "get_paths_from_folders/2" do
+    @describetag :tmp_dir
+
+    test "finds files only in given folders, also in dependencies", %{tmp_dir: tmp_dir} do
+      [migration, nested, _other] =
+        for folder <- ["deps/a/migrations", "deps/a/migrations/nested", "b/deps/a/migrations"] do
+          path = Path.join([tmp_dir, folder, @migration])
+          path |> Path.dirname() |> File.mkdir_p!()
+          File.write!(path, "")
+          path
+        end
+
+      folder = Path.join(tmp_dir, "deps/a/migrations")
+      find = &FilesFinder.get_paths_from_folders(&1, start_after: &2)
+
+      assert [migration, nested] == find.([folder, folder <> "/"], nil)
+      assert [migration, nested] == find.([folder], 20_191_026_103_001)
+      assert [] == find.([folder], "20191026103002")
+      assert [] == find.([Path.join(tmp_dir, "missing")], nil)
     end
   end
 
@@ -180,6 +210,16 @@ defmodule ExcellentMigrations.FilesFinderTest do
 
       for start_after <- ["20191026103002", "20191027", "2020", 20_191_026_103_002] do
         refute relevant_file?(@migration, start_after)
+      end
+    end
+
+    test "ignores empty start_after and raises if it's invalid" do
+      for start_after <- [nil, false, ""], do: assert(relevant_file?(@migration, start_after))
+
+      for start_after <- [true, :none, "v2019", ["2019"], ~D[2019-10-26]] do
+        assert_raise ArgumentError, ~r/invalid :start_after/, fn ->
+          relevant_file?(@migration, start_after)
+        end
       end
     end
 

@@ -8,7 +8,8 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
   skip them.
 
   Command line options are passed to `ecto.migrate`. If `--migrations-path` is one of them, only
-  migrations from this folder are checked. It can be given many times.
+  migrations from this folder are checked. It can be given many times. Other options, e.g. `--repo`,
+  don't change what is checked.
   """
   use Mix.Task
   require Logger
@@ -30,7 +31,7 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
     end
   end
 
-  # Migrations from these folders will be run, so they have to be checked
+  # Migrations from these folders will be run, so exactly the same files have to be checked
   defp runner_options(args) do
     {options, _args, _invalid} = OptionParser.parse(args, switches: [migrations_path: :keep])
 
@@ -39,9 +40,7 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
         []
 
       folders ->
-        config = Application.get_all_env(:excellent_migrations)
-        config = Keyword.put(config, :migrations_paths, folders)
-        [migrations_paths: ExcellentMigrations.FilesFinder.get_migrations_paths(config)]
+        [migrations_paths: ExcellentMigrations.FilesFinder.get_paths_from_folders(folders)]
     end
   end
 end

@@ -42,7 +42,7 @@ reported. Set `start_after` to skip the old ones.
 - Detect indexes with many columns added with `create_if_not_exists`
 - Detect indexes dropped with a `:mode`, e.g. `drop index(:recipes, [:cuisine]), mode: :cascade`
 - Task `excellent_migrations.migrate` checks folders from option `--migrations-path`
-- Config option `start_after` can be a number too, it was ignored
+- Config option `start_after` can also be a number, which was ignored before. Invalid values raise an error
 - Mix tasks check migrations in nested folders, like Ecto and the Credo check do
 - Files without a timestamp, e.g. `migrations/helpers.exs`, are no longer checked if `start_after` is set
 - Comment `safety-assured-for-next-line` now works above a pipeline spanning multiple lines

@@ -158,8 +158,10 @@ defmodule ExcellentMigrations.FilesFinderTest do
       File.write!(Path.join(folder, @migration), "")
       File.ln_s("../..", Path.join(folder, "loop"))
 
-      assert [path] = FilesFinder.get_migrations_paths(migrations_paths: ["loop_test/migrations"])
-      assert String.ends_with?(path, "loop_test/migrations/#{@migration}")
+      for folder <- ["loop_test/migrations", "**/loop_test/migrations"] do
+        assert [path] = FilesFinder.get_migrations_paths(migrations_paths: [folder])
+        assert String.ends_with?(path, "loop_test/migrations/#{@migration}")
+      end
     end
 
     test "does not match a part of a folder name" do
@@ -276,6 +278,11 @@ defmodule ExcellentMigrations.FilesFinderTest do
         refute FilesFinder.relevant_file?("_build/dev/priv/repo/migrations/#{@migration}", config)
 
         refute FilesFinder.relevant_file?(
+                 "a/node_modules/priv/repo/migrations/#{@migration}",
+                 config
+               )
+
+        refute FilesFinder.relevant_file?(
                  "a/deps/oban/priv/repo/migrations/#{@migration}",
                  config
                )
@@ -285,5 +292,25 @@ defmodule ExcellentMigrations.FilesFinderTest do
 
   defp relevant_file?(file, start_after) do
     FilesFinder.relevant_file?("priv/repo/migrations/#{file}", start_after: start_after)
+  end
+end
+
+defmodule ExcellentMigrations.FilesFinderCurrentFolderTest do
+  # It changes the current folder, so it can't be async
+  use ExUnit.Case
+  alias ExcellentMigrations.FilesFinder
+
+  @tag :tmp_dir
+  test "matches absolute folders after the current folder is changed", %{tmp_dir: tmp_dir} do
+    root = File.cd!(tmp_dir, &File.cwd!/0)
+    File.mkdir_p!(Path.join(root, "shop/priv/migrations"))
+    config = [migrations_paths: [Path.join(root, "shop/priv/migrations")]]
+    relevant? = &FilesFinder.relevant_file?(&1, config)
+
+    assert File.cd!(root, fn -> relevant?.("shop/priv/migrations/20191026103002_a.exs") end)
+
+    File.cd!(Path.join(root, "shop"), fn ->
+      assert relevant?.("priv/migrations/20191026103002_a.exs")
+    end)
   end
 end

@@ -89,6 +89,13 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              detect_dangers(source_code, check_down: true)
   end
 
+  test "doesn't crash if safety assured attribute can't be read" do
+    for value <- ["@dangers", "dangers()", "[Dangers.all()]", ~s|"raw_sql_executed"|] do
+      source_code = "@safety_assured #{value}\nexecute(\"DROP TABLE dumplings\")"
+      assert [raw_sql_executed: 2] == detect_dangers(source_code), value
+    end
+  end
+
   test "detects dangers when options are not a literal list" do
     source_code = """
     @opts [concurrently: true]

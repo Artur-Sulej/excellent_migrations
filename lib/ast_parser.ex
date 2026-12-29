@@ -143,7 +143,7 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_table_dropped(_), do: []
 
-  defp detect_raw_sql({:execute_file, location, args}) when is_list(args) do
+  defp detect_raw_sql({:execute_file, location, [_ | _]}) do
     [{:raw_sql_executed, Keyword.get(location, :line)}]
   end
 

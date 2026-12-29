@@ -537,6 +537,15 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                |> then(fn _ -> Repo.update_all(Recipe, set: [size: 2]) end)
                """)
 
+      for nested <- ["Ecto.Migration.execute(x)", ~S("X" |> execute(\))] do
+        assert [raw_sql_executed: 3] ==
+                 detect_dangers("""
+                 # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+                 execute("Y")
+                 |> then(fn x -> #{nested} end)
+                 """)
+      end
+
       assert [column_added_with_default: 3] ==
                detect_dangers("""
                # excellent_migrations:safety-assured-for-next-line column_added_with_default

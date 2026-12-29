@@ -604,6 +604,8 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [raw_sql_executed: 1] == AstParser.parse(string_to_ast(~s|execute_file("up.sql")|))
     ast = string_to_ast("Enum.each(files, &execute_file/1)")
     assert [raw_sql_executed: 1] == AstParser.parse(ast)
+    ast = string_to_ast("Enum.each(files, &execute_file()/1)")
+    assert [raw_sql_executed: 1] == AstParser.parse(ast)
   end
 
   test "detects records modified with function repo" do

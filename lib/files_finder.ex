@@ -1,8 +1,9 @@
 defmodule ExcellentMigrations.FilesFinder do
   @moduledoc false
   require Logger
+  alias ExcellentMigrations.FolderPatterns
 
-  # These folders don't have migrations of the project, and walking through them takes most of the time
+  # These folders don't have migrations of the project, and walking them takes most of the time
   @skipped_folders ["_build", "deps", "node_modules"]
 
   # All functions take config as an argument, so that tests don't have to change application env.
@@ -34,8 +35,7 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")
 
-  defp in_migrations_folder?(path, folders),
-    do: String.valid?(path) && Regex.match?(folders_regex(folders), path)
+  defp in_migrations_folder?(path, patterns), do: FolderPatterns.matches?(patterns, path)
 
   defp skipped?(path), do: path |> Path.split() |> Enum.any?(&(&1 in @skipped_folders))
 
@@ -87,7 +87,7 @@ defmodule ExcellentMigrations.FilesFinder do
     do: Enum.filter(files, &String.contains?("/" <> &1, "/migrations/"))
 
   defp find_in_folders(files, project_folders, config) do
-    folders = read_folders(config)
+    folders = FolderPatterns.read(config)
 
     # `walk/1` doesn't find folders that are hidden or outside of the project
     not_walked =
@@ -99,7 +99,8 @@ defmodule ExcellentMigrations.FilesFinder do
 
     # Otherwise it would be reported as no dangers
     if missing == folders do
-      raise ArgumentError, "folders don't exist or are in dependencies, " <> error_message(config)
+      raise ArgumentError,
+            "folders don't exist or are in dependencies, " <> FolderPatterns.error_message(config)
     end
 
     for folder <- missing do
@@ -116,93 +117,6 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp folder_exists?(folder),
     do: folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
-
-  # The Credo check asks about each file of the project, so the result is remembered. It depends on the
-  # current folder, because absolute paths are changed to relative ones.
-  defp folders_regex(folders) do
-    key = {__MODULE__, File.cwd!(), folders}
-
-    with nil <- :persistent_term.get(key, nil) do
-      alternatives =
-        folders |> read_folders() |> Enum.map_join("|", &wildcard_to_regex(&1 <> "/"))
-
-      regex = Regex.compile!("(^|/)(?:#{alternatives})", "u")
-      :persistent_term.put(key, regex)
-      regex
-    end
-  end
-
-  # Works the same way as `Path.wildcard/1`
-  defp wildcard_to_regex(wildcard) do
-    ~r/\*\*\/|\*+|\?|\[[^\]]*\]|[^*?\[]+|./u
-    |> Regex.scan(wildcard)
-    |> Enum.map_join(fn
-      # It also matches if there are no folders in its place
-      ["**/"] -> "(?:.*/)?"
-      ["*" <> _] -> "[^/]*"
-      ["?"] -> "[^/]"
-      ["[" <> characters] -> "[" <> String.replace(characters, ["^", "\\"], &("\\" <> &1))
-      [text] -> Regex.escape(text)
-    end)
-  end
-
-  # Handles e.g. "./priv/repo/migrations/" and absolute paths
-  defp normalize(folder) do
-    # Elixir 1.11 doesn't make the path of the project itself relative
-    folder = if Path.expand(folder) == File.cwd!(), do: ".", else: folder
-
-    folder
-    |> Path.relative_to_cwd()
-    |> Path.split()
-    |> Enum.reject(&(&1 == "."))
-    |> case do
-      [] -> raise ArgumentError, error_message(folder)
-      # Nested folders are always included. With `**` at the end the folder itself would be skipped.
-      segments -> segments |> Path.join() |> String.replace(~r/(\/\*\*)+$/, "")
-    end
-  end
-
-  defp read_folders(folders) do
-    if is_list(folders) and Enum.all?(folders, &(is_binary(&1) and &1 != "")) do
-      for folder <- folders,
-          folder <- expand_braces(folder),
-          do: folder |> normalize() |> validate!()
-    else
-      raise ArgumentError, error_message(folders)
-    end
-  end
-
-  # Rewrites `{a,b/c}/migrations` as `a/migrations` and `b/c/migrations`. `Path.wildcard/1` doesn't
-  # support braces with a slash.
-  defp expand_braces(folder) do
-    case Regex.run(~r/^(.*?)\{([^{}]*)\}(.*)$/u, folder) do
-      [_, before, alternatives, rest] ->
-        alternatives |> String.split(",") |> Enum.flat_map(&expand_braces(before <> &1 <> rest))
-
-      nil ->
-        [folder]
-    end
-  end
-
-  # E.g. `[z-a]` is not a valid set of characters and `{a,b` has no closing brace
-  defp validate!(folder) do
-    unclosed_brace? = folder |> String.replace(~r/\[[^\]]*\]/, "") |> String.contains?("{")
-
-    case Regex.compile(wildcard_to_regex(folder), "u") do
-      {:ok, _regex} when not unclosed_brace? -> folder
-      _ -> raise ArgumentError, error_message(folder)
-    end
-  end
-
-  defp error_message(value) do
-    """
-    invalid :migrations_paths in :excellent_migrations config: #{inspect(value)}
-
-    Expected a list of folders with migrations, e.g.
-
-        config :excellent_migrations, migrations_paths: ["priv/repo/migrations"]
-    """
-  end
 
   defp created_after?(_path, start_after) when start_after in [nil, false, ""], do: true
 

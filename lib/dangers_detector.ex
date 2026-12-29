@@ -30,6 +30,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :config_comment_unused
           | :constraint_validated_in_same_migration
           | :generated_column_added
+          | :index_concurrently_with_other_changes
           | :index_concurrently_without_disable_ddl_transaction
           | :index_concurrently_without_disable_migration_lock
           | :index_dropped

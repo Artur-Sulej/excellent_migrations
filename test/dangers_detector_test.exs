@@ -146,7 +146,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [
              index_not_concurrently: 2,
              index_concurrently_without_disable_migration_lock: 3,
-             index_concurrently_without_disable_ddl_transaction: 3
+             index_concurrently_without_disable_ddl_transaction: 3,
+             index_concurrently_with_other_changes: 3
            ] == DangersDetector.detect_dangers(ast, source_code)
   end
 
@@ -226,6 +227,51 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     end
   end
 
+  test "detects a concurrent index with changes that can't be run again" do
+    index =
+      "@disable_ddl_transaction true\n@disable_migration_lock true\ncreate index(:a, [:b], concurrently: true)"
+
+    detect =
+      &(detect_dangers("#{index}\n#{&1}")
+        |> Keyword.get_values(:index_concurrently_with_other_changes))
+
+    for change <- [
+          "alter table(:a), do: add(:c, :text)",
+          "alter table(:a) do\n  modify(:d, :text, from: :text)\n  remove(:c)\nend",
+          "alter table(:a), do: timestamps(null: true)",
+          "create table(:c) do\n  add :d, :text\nend",
+          "drop table(:c)",
+          "create index(:c, [:d])",
+          "drop index(:c, [:d], concurrently: false)",
+          "create constraint(:a, :c, check: \"b > 0\", validate: false)",
+          "drop constraint(:a, :c)",
+          "rename table(:a), :c, to: :d",
+          "if x do\n  rename index(:a, [:c]), to: \"d\"\nend"
+        ] do
+      assert [3] == detect.(change), change
+    end
+
+    for change <- [
+          "",
+          "create index(:c, [:d], concurrently: true)",
+          "drop index(:c, [:d], concurrently: true)",
+          "index = index(:c, [:d], concurrently: true)\ncreate index",
+          "alter table(:a) do\n  add_if_not_exists :c, :text\n  modify :d, :text, from: :text\nend",
+          "alter table(:a), do: remove_if_exists(:c, :text)",
+          "create_if_not_exists table(:c) do\n  add :d, :text\n  timestamps()\nend",
+          "create_if_not_exists index(:c, [:d])",
+          "drop_if_exists constraint(:a, :c)",
+          "execute \"SET lock_timeout TO '5s'\"",
+          "execute \"DROP INDEX CONCURRENTLY IF EXISTS d\"",
+          "def down do\n  drop table(:c)\nend",
+          "add(:c, :d)"
+        ] do
+      assert [] == detect.(change), change
+    end
+
+    assert [] == detect_dangers("create table(:a)\ncreate index(:a, [:b])")
+  end
+
   test "ignores option concurrently of other functions" do
     assert [] == detect_dangers("create view(:dumplings, [:dough], concurrently: true)")
   end
@@ -275,7 +321,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                index_not_concurrently: 14,
                many_columns_index: 14,
                index_concurrently_without_disable_migration_lock: 9,
-               index_concurrently_without_disable_ddl_transaction: 9
+               index_concurrently_without_disable_ddl_transaction: 9,
+               index_concurrently_with_other_changes: 9
              ] == detect_dangers(source_code)
     end
 
@@ -432,7 +479,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     detect = &(source_code |> detect_dangers(database: [engine: &1]) |> Keyword.values())
     assert [3, 4] == detect.(:mysql)
     assert [] == detect.(:mariadb)
-    assert [1, 2, 3, 4, 5, 6, 6] == detect.(:postgres)
+    assert [1, 2, 3, 4, 5, 6, 6, 6] == detect.(:postgres)
 
     assert [index_not_concurrently: 3, index_not_concurrently: 4] ==
              detect_dangers(source_code, database: [engine: :mysql])
@@ -617,7 +664,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              index_not_concurrently: 3,
              table_dropped: 5,
              index_concurrently_without_disable_migration_lock: 4,
-             index_concurrently_without_disable_ddl_transaction: 4
+             index_concurrently_without_disable_ddl_transaction: 4,
+             index_concurrently_with_other_changes: 4
            ] == DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
 
@@ -710,7 +758,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                table_renamed: 10,
                table_dropped: 11,
                index_concurrently_without_disable_migration_lock: 12,
-               index_concurrently_without_disable_ddl_transaction: 12
+               index_concurrently_without_disable_ddl_transaction: 12,
+               index_concurrently_with_other_changes: 12
              ] == detect_dangers(source_code, small_tables: [:dumplings])
     end
 
@@ -877,9 +926,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
         # excellent_migrations:safety-assured-for-next-line index_dropped
         drop index(:dumplings, [:dough], concurrently: true)
         # excellent_migrations:safety-assured-for-next-line string_column_added
-        alter table(:dumplings), do: add(:taste, :string)
+        alter table(:dumplings), do: add_if_not_exists(:taste, :string)
         # excellent_migrations:safety-assured-for-next-line table_dropped
-        drop table(:dumplings)
+        drop_if_exists table(:dumplings)
       end
       # excellent_migrations:safety-assured-for-this-file migration_not_reversible
       @disable_ddl_transaction true

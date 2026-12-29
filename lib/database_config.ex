@@ -24,6 +24,7 @@ defmodule ExcellentMigrations.DatabaseConfig do
   # `VALIDATE CONSTRAINT`. The only exception is an index on an expression in MySQL.
   @postgres_specific [
     :constraint_validated_in_same_migration,
+    :index_concurrently_with_other_changes,
     :index_concurrently_without_disable_ddl_transaction,
     :index_concurrently_without_disable_migration_lock,
     :index_not_concurrently,

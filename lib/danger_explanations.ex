@@ -104,6 +104,16 @@ defmodule ExcellentMigrations.DangerExplanations do
           "column, write to it in code or in a trigger, and backfill existing rows.",
       section: "adding-a-generated-column"
     },
+    index_concurrently_with_other_changes: %{
+      why:
+        "The migration runs without a transaction, so if any operation fails, the ones before it are " <>
+          "not rolled back. Then running the migration again fails too, because they are already done.",
+      fix:
+        "Move other changes to a separate migration, or use only ones that can be run again, e.g. " <>
+          "`add_if_not_exists`. Don't use `create_if_not_exists` for the concurrent index itself. If " <>
+          "creating it fails, it stays invalid, and running the migration again would skip it.",
+      section: "adding-an-index-concurrently-with-other-changes"
+    },
     index_concurrently_without_disable_ddl_transaction: %{
       why:
         "An index can't be created or dropped concurrently in a transaction, so the migration fails.",

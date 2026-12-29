@@ -190,6 +190,7 @@ Potentially dangerous operations:
 Postgres-specific checks, turned off if you use [MySQL or MariaDB](#database):
 
 - [Adding a json column](#adding-a-json-column)
+- [Adding an index concurrently with other changes](#adding-an-index-concurrently-with-other-changes)
 - [Adding an index concurrently without disabling lock or transaction](#adding-an-index-concurrently-without-disabling-lock-or-transaction)
 - [Adding an index non-concurrently](#adding-an-index-non-concurrently)
 
@@ -940,9 +941,57 @@ end
 
 The migration may still take a while to run, but reads and updates to rows will continue to work. For example, for 100,000,000 rows it took 165 seconds to run the migration, but SELECTS and UPDATES could occur while it was running.
 
-**Do not have other changes in the same migration**; only create the index concurrently and separate other changes to later migrations.
+**Do not have [other changes](#adding-an-index-concurrently-with-other-changes) in the same migration**; only create the index concurrently and separate other changes to later migrations.
 
 If creating the index fails, e.g. because of duplicates in a unique index, Postgres leaves an invalid index with the same name. Queries don't use it, and `create_if_not_exists` skips it as if it was fine. Remove it before you run the migration again: `DROP INDEX CONCURRENTLY recipes_slug_index`.
+
+---
+
+### Adding an index concurrently with other changes
+
+A migration that adds or drops an index concurrently can't run in a transaction. If any of its operations fails, e.g. because of duplicates in a unique index, the ones before it are not rolled back. When you run the migration again, it fails too, because e.g. the column already exists.
+
+**BAD ❌**
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  alter table("recipes") do
+    add :slug, :text
+  end
+
+  create unique_index("recipes", [:slug], concurrently: true)
+end
+```
+
+**GOOD ✅**
+
+First migration:
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :slug, :text
+  end
+end
+```
+
+Second migration:
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  create unique_index("recipes", [:slug], concurrently: true)
+end
+```
+
+Operations that can be run again, e.g. `add_if_not_exists` and `create_if_not_exists table(...)`, are not reported. Raw SQL is not checked here.
+
+Don't use `create_if_not_exists` for the concurrent index itself. If creating it fails, an [invalid index](#adding-an-index-non-concurrently) stays in the database, and running the migration again would skip it.
 
 ---
 
@@ -1237,6 +1286,7 @@ Possible operation types are:
 * `config_comment_unused`
 * `constraint_validated_in_same_migration`
 * `generated_column_added`
+* `index_concurrently_with_other_changes`
 * `index_concurrently_without_disable_ddl_transaction`
 * `index_concurrently_without_disable_migration_lock`
 * `index_dropped`

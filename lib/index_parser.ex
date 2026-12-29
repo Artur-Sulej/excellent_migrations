@@ -60,31 +60,61 @@ defmodule ExcellentMigrations.IndexParser do
   end
 
   # An index can be changed concurrently only without a transaction and without a lock of migrations.
-  # They are disabled for a whole migration, so there is one danger for all of its indexes.
+  # They are disabled for a whole migration, so there is one danger for all of its indexes. Without a
+  # transaction other changes are not rolled back if the index fails.
   def parse_migration(ast) do
     {_ast, {line, attributes}} = Macro.prewalk(ast, {nil, []}, &find_concurrent/2)
 
-    for {attribute, danger_type} <- [
-          disable_migration_lock: :index_concurrently_without_disable_migration_lock,
-          disable_ddl_transaction: :index_concurrently_without_disable_ddl_transaction
-        ],
-        line != nil and attribute not in attributes,
-        do: {danger_type, line}
+    missing_attributes =
+      for {attribute, danger_type} <- [
+            disable_migration_lock: :index_concurrently_without_disable_migration_lock,
+            disable_ddl_transaction: :index_concurrently_without_disable_ddl_transaction
+          ],
+          attribute not in attributes,
+          do: danger_type
+
+    other_changes =
+      if any?(ast, &unrepeatable?/1), do: [:index_concurrently_with_other_changes], else: []
+
+    if line, do: Enum.map(missing_attributes ++ other_changes, &{&1, line}), else: []
   end
 
   defp find_concurrent({function, meta, [{type, _, [_, _, options]} | _]} = code_part, acc)
        when function in @functions and type in @types do
     {line, attributes} = acc
-
-    # A value that can't be read from AST, e.g. `Mix.env() != :test`, may be true
-    concurrently? = Options.get(options, :concurrently) not in [nil, false]
-    {code_part, {if(concurrently?, do: meta[:line], else: line), attributes}}
+    {code_part, {if(concurrently?(options), do: meta[:line], else: line), attributes}}
   end
 
   defp find_concurrent({attribute, _, [true]} = code_part, {line, attributes}),
     do: {code_part, {line, [attribute | attributes]}}
 
   defp find_concurrent(code_part, acc), do: {code_part, acc}
+
+  # A value that can't be read from AST, e.g. `Mix.env() != :test`, may be true
+  defp concurrently?(options), do: Options.get(options, :concurrently) not in [nil, false]
+
+  # Tells if a change fails when the migration is run again, e.g. `add`, but not `add_if_not_exists`.
+  # Raw SQL is not included, because it's reported anyway.
+  defp unrepeatable?({:alter, _, [_table, changes]}) do
+    any?(changes, &match?({function, _, _} when function in [:add, :remove, :timestamps], &1))
+  end
+
+  defp unrepeatable?({:rename, _, [_, _ | _]}), do: true
+
+  defp unrepeatable?({function, _, [{type, _, [_, _ | options]} | _]})
+       when function in [:create, :drop] and type in @types,
+       do: not concurrently?(List.first(options))
+
+  defp unrepeatable?({function, _, [{type, _, [_ | _]} | _]})
+       when function in [:create, :drop] and type in [:constraint, :table],
+       do: true
+
+  defp unrepeatable?(_), do: false
+
+  defp any?(ast, fun) do
+    {_ast, found?} = Macro.prewalk(ast, false, &{&1, &2 or fun.(&1)})
+    found?
+  end
 
   # MySQL blocks writes only for indexes on expressions, so they are marked for `DatabaseConfig`
   defp not_concurrently(index) do

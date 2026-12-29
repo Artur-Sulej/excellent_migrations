@@ -1,7 +1,7 @@
 defmodule ExcellentMigrations.ConfigCommentsParserTest do
   use ExUnit.Case
-  import ExUnit.CaptureLog
-  alias ExcellentMigrations.ConfigCommentsParser
+  import ExUnit.CaptureIO
+  alias ExcellentMigrations.{ConfigCommentsParser, DangerExplanations}
 
   test "finds lines with config comment disable-for-file" do
     source_code =
@@ -17,16 +17,46 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
     assert [raw_sql_executed: 1, column_renamed: 1] == ConfigCommentsParser.parse(source_code)
   end
 
-  test "ignores unknown config comments and logs a warning" do
+  test "ignores unknown config comments and prints a warning" do
     source_code = "# excellent_migrations:safety-assured raw_sql_executed"
 
-    assert capture_log(fn -> assert [] == ConfigCommentsParser.parse(source_code) end) =~
+    assert capture_io(:stderr, fn -> assert [] == ConfigCommentsParser.parse(source_code) end) =~
              "Unknown config comment in line 1: safety-assured raw_sql_executed"
+  end
+
+  test "prints a warning about unknown types" do
+    for scope <- ["for-this-file", "for-next-line"] do
+      source_code =
+        "\n# excellent_migrations:safety-assured-#{scope} index_not_concurently, column_removed all"
+
+      assert capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code, "priv/a.exs") end) =~
+               "Unknown type in config comment in priv/a.exs:2: index_not_concurently, all\n"
+
+      assert capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end) =~
+               "Unknown type in config comment in line 2: index_not_concurently, all\n"
+    end
+  end
+
+  test "doesn't print a warning about any of known types" do
+    for type <- DangerExplanations.types() do
+      name = Atom.to_string(type)
+      types = "#{name} #{String.replace(name, "_", "-")}"
+      source_code = "# excellent_migrations:safety-assured-for-this-file #{types}"
+
+      output =
+        capture_io(:stderr, fn ->
+          assert [{type, :all}, {type, :all}] == ConfigCommentsParser.parse(source_code)
+        end)
+
+      assert output == ""
+    end
   end
 
   test "ignores comments that only mention the library" do
     source_code = "# excellent_migrations is a library\n# see excellent_migrations README"
-    assert capture_log(fn -> assert [] == ConfigCommentsParser.parse(source_code) end) == ""
+
+    assert capture_io(:stderr, fn -> assert [] == ConfigCommentsParser.parse(source_code) end) ==
+             ""
   end
 
   test "works for a comment after code" do

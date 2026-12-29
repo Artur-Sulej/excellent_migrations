@@ -1039,7 +1039,7 @@ There are two config comments available:
 * `excellent_migrations:safety-assured-for-next-line <operation_type>`
 * `excellent_migrations:safety-assured-for-this-file <operation_type>`
 
-To mark many operation types, separate them with spaces or commas, or use many comments. A comment without a type does nothing.
+To mark many operation types, separate them with spaces or commas, or use many comments. A comment without a type does nothing. Unknown types are ignored with a warning, so if you want to write a reason, put it in a separate comment.
 
 Ignoring checks for given line:
 

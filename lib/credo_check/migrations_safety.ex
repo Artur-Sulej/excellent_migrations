@@ -43,7 +43,7 @@ if Code.ensure_loaded?(Credo.Check) do
       issue_meta = IssueMeta.for(source_file, params)
       ast = SourceFile.ast(source_file)
       source_code = SourceFile.source(source_file)
-      dangers = DangersDetector.detect_dangers(ast, source_code)
+      dangers = DangersDetector.detect_dangers(ast, source_code, path: source_file.filename)
       Enum.map(dangers, fn {type, line} -> build_issue(type, line, issue_meta) end)
     end
 

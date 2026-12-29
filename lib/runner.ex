@@ -43,7 +43,7 @@ defmodule ExcellentMigrations.Runner do
   defp check_migration(path) do
     source_code = File.read!(path)
     ast = Code.string_to_quoted!(source_code)
-    dangers = DangersDetector.detect_dangers(ast, source_code)
+    dangers = DangersDetector.detect_dangers(ast, source_code, path: path)
     build_result(dangers, path)
   end
 

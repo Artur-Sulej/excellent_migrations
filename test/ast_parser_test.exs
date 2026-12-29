@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.AstParserTest do
   use ExUnit.Case
-  alias ExcellentMigrations.AstParser
+  alias ExcellentMigrations.{AstParser, DatabaseConfig}
 
   test "detects table renamed" do
     ast =
@@ -455,6 +455,11 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"'x'::character varying(10)"|,
           ~S|"CAST('1' AS numeric(10,2))"|,
           ~S|"pg_catalog.now()"|,
+          ~S|"extract(epoch from now())::int"|,
+          ~S|"jsonb_build_object('a', 1)"|,
+          ~S|"(JSON_ARRAY())"|,
+          ~S|"to_char(now(), 'YYYY')"|,
+          ~S|"lower(trim(' A '))"|,
           ~S|~s(now(\))|
         ] do
       assert [column_added_with_default: 2] == parse_column_with_default(sql), sql
@@ -865,6 +870,7 @@ defmodule ExcellentMigrations.AstParserTest do
     """
     |> string_to_ast()
     |> AstParser.parse()
+    |> DatabaseConfig.reject_safe_operations(nil)
   end
 
   defp safety_assured_ast do

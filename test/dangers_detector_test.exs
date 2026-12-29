@@ -202,11 +202,113 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   end
 
   test "ignores option concurrently of other functions" do
-    assert [] ==
-             detect_dangers("""
-             refresh index(:dumplings, [:dough], concurrently: true)
-             create view(:dumplings, [:dough], concurrently: true)
-             """)
+    assert [] == detect_dangers("create view(:dumplings, [:dough], concurrently: true)")
+  end
+
+  describe "indexes that are not created directly" do
+    test "are detected in the line where they are defined" do
+      for create <- [
+            "index = index(:dumplings, [:dough])\ncreate index",
+            "index = :dumplings |> index([:dough])\ncreate(index)",
+            "indexes = [index(:dumplings, [:dough])]\nEnum.each(indexes, &create/1)",
+            "indexes = [unique_index(:dumplings, [:dough])]\nEnum.each(indexes, &create(&1))",
+            "indexes = [index(:dumplings, [:dough])]\nfor index <- indexes, do: create(index)",
+            "@index index(:dumplings, [:dough])\ndef change, do: create_if_not_exists(@index)",
+            "defp dough, do: index(:dumplings, [:dough])\ndef change, do: create(dough())",
+            "defp dough(name), do: index(:dumplings, name, [])\ndef change, do: create(dough(name))",
+            "index = Ecto.Migration.index(:dumplings, [:dough])\nEcto.Migration.create(index)",
+            "defp index, do: index(:dumplings, [:dough])\ndef change, do: create(index())",
+            "index = index(:dumplings, [:dough])\ndrop index",
+            "index = index(:dumplings, [:dough])\ndrop index, mode: :cascade"
+          ] do
+        assert [index_not_concurrently: 1] == detect_dangers(create), create
+      end
+    end
+
+    test "are detected once, no matter how many times they are created" do
+      source_code = """
+      def up do
+        drop dough()
+        create dough()
+        Enum.each(others(), &create/1)
+      end
+
+      def down, do: drop(dough())
+
+      defp dough, do: index(:dumplings, [:dough], concurrently: true)
+
+      defp others do
+        [
+          index(:dumplings, [:size]),
+          index(:dumplings, [:a, :b, :c, :d])
+        ]
+      end
+      """
+
+      assert [
+               index_not_concurrently: 13,
+               index_not_concurrently: 14,
+               many_columns_index: 14,
+               index_concurrently_without_disable_migration_lock: 9,
+               index_concurrently_without_disable_ddl_transaction: 9
+             ] == detect_dangers(source_code)
+    end
+
+    test "are safe in the same cases as other indexes" do
+      for source_code <- [
+            """
+            @disable_ddl_transaction true
+            @disable_migration_lock true
+            index = index(:dumplings, [:dough], concurrently: true)
+            create index
+            """,
+            """
+            def change do
+              create table(:dumplings)
+              indexes = [index(:dumplings, [:dough])]
+              Enum.each(indexes, &create/1)
+            end
+            """,
+            """
+            # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+            index = index(:dumplings, [:dough])
+            create index
+            """,
+            """
+            def up, do: :ok
+
+            def down do
+              index = index(:dumplings, [:dough])
+              create index
+            end
+            """
+          ] do
+        assert [] == detect_dangers(source_code), source_code
+      end
+    end
+
+    test "are detected also if it's not known what happens to them" do
+      for source_code <- [
+            "index = index(:dumplings, [:dough])",
+            "MyApp.Migration.create_safely(index(:dumplings, [:dough]))",
+            "defp dough, do: index(:dumplings, [:dough])\ndef down, do: create(dough())",
+            "defp dough, do: index(:dumplings, [:dough])\ndef up do\n  create table(:dumplings)\n  create dough()\nend"
+          ] do
+        assert [index_not_concurrently: 1] == detect_dangers(source_code), source_code
+      end
+    end
+
+    test "are not confused with other code" do
+      for source_code <- [
+            "rename index(:dumplings, [:dough]), to: \"dough\"",
+            "def index(conn, params), do: conn",
+            "defp index(table, columns), do: table",
+            "index = 1\nindex + 1",
+            "create index"
+          ] do
+        assert [] == detect_dangers(source_code), source_code
+      end
+    end
   end
 
   test "reports the line of the concurrent index" do
@@ -563,6 +665,23 @@ defmodule ExcellentMigrations.DangersDetectorTest do
 
       assert [index_dropped: 2, index_dropped: 3] ==
                detect_dangers(source_code, enable_checks: [:index_dropped])
+    end
+
+    test "detect indexes dropped if it's not known what is dropped" do
+      for code <- [
+            "drop(name_index())",
+            "drop_if_exists(index)",
+            "drop(@index, mode: :cascade)",
+            "Enum.each(indexes, &drop/1)",
+            "Enum.each(indexes, &drop(&1))"
+          ] do
+        assert [index_dropped: 1] == detect_dangers(code, enable_checks: [:index_dropped]), code
+        assert [] == detect_dangers(code), code
+      end
+
+      for code <- ["drop constraint(:dumplings, :name)", "Enum.each(list, &create/1)", "drop?(x)"] do
+        assert [] == detect_dangers(code, enable_checks: [:index_dropped]), code
+      end
     end
 
     test "detect irreversible migrations" do

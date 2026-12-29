@@ -28,11 +28,36 @@ defmodule ExcellentMigrations.IndexParser do
         do: {danger_type, meta[:line]}
   end
 
+  # E.g. `drop(name_index())` and `Enum.each(indexes, &drop/1)`, which may drop an index
   def parse_operation({function, meta, [{type, _, _} | _]}, _new_tables)
-      when function in @drop_functions and type in @types,
+      when function in @drop_functions and type not in [:constraint, :table],
+      do: [index_dropped: meta[:line]]
+
+  def parse_operation({:&, _, [{:/, _, [{function, meta, _}, _arity]}]}, _new_tables)
+      when function in @drop_functions,
       do: [index_dropped: meta[:line]]
 
   def parse_operation(_, _), do: []
+
+  # An index can be defined in a variable, a list or a function, and created somewhere else. It's hard
+  # to tell what happens to it, so each such definition is treated as if it was created right there. A
+  # false alarm is better than a missed danger.
+  def assume_created(ast) do
+    Macro.prewalk(ast, fn
+      # `create index(...)`, and also `def index(...)`, because a function can have this name too
+      {function, meta, [{type, index_meta, args} | rest]}
+      when function in [:def, :defp, :rename | @functions] and type in @types ->
+        {function, meta, [{type, [{:handled, true} | index_meta], args} | rest]}
+
+      {type, meta, [_table, _columns | _] = args} = index when type in @types ->
+        if meta[:handled],
+          do: index,
+          else: {:create, meta, [{type, [{:handled, true} | meta], args}]}
+
+      code_part ->
+        code_part
+    end)
+  end
 
   # An index can be changed concurrently only without a transaction and without a lock of migrations.
   # They are disabled for a whole migration, so there is one danger for all of its indexes.

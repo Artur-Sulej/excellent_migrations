@@ -97,6 +97,7 @@ defmodule ExcellentMigrations.DangersDetector do
 
   defp parse_dangers(ast, config) do
     checked_ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
+    checked_ast = IndexParser.assume_created(checked_ast)
 
     check_reversibility? = :migration_not_reversible in Keyword.get(config, :enable_checks, [])
 

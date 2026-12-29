@@ -859,6 +859,8 @@ end
 
 It's safe and not reported for a table created with `create table` in the same function (not inside a condition), because nobody uses the table yet.
 
+An index defined in a variable, a list or another function is reported too, in the line with `index(...)`. It's treated as if it was created right there, so mark it as [safe](#assuring-safety) if it isn't created, or if its table is new.
+
 **GOOD ✅**
 
 With Postgres, instead create the index concurrently which does not block writes. You will need to disable the database transactions to use `CONCURRENTLY`, and since Ecto obtains migration locks through database transactions this also implies that competing nodes may attempt to try to run the same migration (eg, in a multi-node Kubernetes environment that runs migrations before startup). Therefore, some nodes will fail startup for a variety of reasons. 

@@ -32,6 +32,7 @@ reported. Set `start_after` to skip the old ones.
 - Detect fragment defaults when column operations have additional options or share an alter block
 - Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked
 - Detect references added with `add_if_not_exists`
+- Detect dangers in functions called with a module name, e.g. `Ecto.Migration.execute("DROP TABLE recipes")`
 - Detect records modified with `repo()`, e.g. `repo().insert_all("recipes", rows)`
 - Detect default of `timestamps` added to an existing table and SQL executed with `execute_file`
 - Detect indexes with many columns added with `create_if_not_exists`

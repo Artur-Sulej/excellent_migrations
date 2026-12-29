@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.PipelinesParser do
   @moduledoc false
-  alias ExcellentMigrations.AstParser
+  alias ExcellentMigrations.{AstNormalizer, AstParser, AstParserFullDetections}
 
   # Returns a map from the line of each call in a pipeline to the line where the pipeline starts.
   # Source code is parsed again, because literals like `:recipes` have no line in a regular AST.
@@ -19,15 +19,26 @@ defmodule ExcellentMigrations.PipelinesParser do
 
   defp collect_start_line({:|>, _, [left, {_, meta, args}]} = pipeline, acc) do
     # A danger in arguments, e.g. in an anonymous function, is not a part of the pipeline
-    if args |> unwrap_literals() |> AstParser.parse() == [] do
+    if dangerous?(args) do
+      {pipeline, acc}
+    else
       start_line = left |> first_operand() |> first_line()
       {pipeline, Map.put_new(acc, Keyword.get(meta, :line), start_line)}
-    else
-      {pipeline, acc}
     end
   end
 
   defp collect_start_line(code_part, acc), do: {code_part, acc}
+
+  # Has to find the same dangers as `DangersDetector`
+  defp dangerous?(args) do
+    args =
+      args
+      |> unwrap_literals()
+      |> AstNormalizer.remove_module_name()
+      |> AstNormalizer.expand_pipes()
+
+    AstParser.parse(args) != [] or AstParserFullDetections.parse(args) != []
+  end
 
   defp unwrap_literals(ast) do
     Macro.postwalk(ast, fn

@@ -27,6 +27,7 @@ defmodule ExcellentMigrations.MessageGenerator do
         build_section(type, Enum.filter(dangers, &(&1.type == type)), level)
       end),
       "Potentially dangerous operations: #{length(dangers)}, files: #{files}\n",
+      "Some are reported also after the fix, e.g. a column removed in the second deployment.\n",
       "After you make sure that an operation is safe, mark it as safe: #{@readme_url}#assuring-safety",
       if(local_readme, do: "\nYou can also read it offline in #{local_readme}", else: "")
     ]

@@ -4,34 +4,42 @@ defmodule ExcellentMigrations.DangerExplanations do
   # Short versions of README sections. They tell why an operation is dangerous and how to fix it.
   # If the fix needs many deployments, it has to be said, because it can't be done in one migration.
 
-  @backfill_reason "Changed rows are locked until the transaction of the migration ends. If it also alters a table, " <>
-                     "the whole table is locked for that time."
+  @default_fix "Add the column without `default` and `null: false`, and set the default in the next " <>
+                 "migration. Then backfill existing rows."
 
-  @backfill_fix "Change data in a separate migration with `@disable_ddl_transaction true`, in small batches."
+  @backfill_reason "Changed rows are locked until the query ends, and in Postgres until the whole " <>
+                     "migration ends. If the migration also alters a table, Postgres locks the " <>
+                     "whole table for that time."
+
+  @backfill_fix "Change data in a separate migration with `@disable_ddl_transaction true`, in small " <>
+                  "batches. Make sure that it can be run again, because after an error the finished " <>
+                  "batches are not rolled back."
+
+  @no_fix_in_mysql "In MySQL and MariaDB, do it when there is little traffic."
 
   @explanations %{
     check_constraint_added: %{
       why:
         "It blocks writes to the table, and in Postgres reads too, while every row is checked.",
       fix:
-        "In Postgres, add the constraint with `validate: false`. Then run " <>
-          "`ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate migration.",
+        "In Postgres, first correct rows that break the constraint. Then add it with " <>
+          "`validate: false`, and run `ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate " <>
+          "migration. " <> @no_fix_in_mysql,
       section: "adding-a-check-constraint"
     },
     column_added_with_default: %{
       why:
         "In older databases, and for some defaults in newer ones, the whole table is rewritten. It blocks " <>
           "writes, and in Postgres reads too.",
-      fix:
-        "Add the column without a default and set the default in the next migration. Then backfill " <>
-          "existing rows.",
+      fix: @default_fix,
       section: "adding-a-column-with-a-default-value"
     },
     column_reference_added: %{
       why: "It blocks writes to both tables. In Postgres it can block reads too.",
       fix:
         "In Postgres, use `references(..., validate: false)`. Then run " <>
-          "`ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate migration.",
+          "`ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate migration. " <>
+          @no_fix_in_mysql,
       section: "adding-a-reference-or-foreign-key"
     },
     column_removed: %{
@@ -40,7 +48,9 @@ defmodule ExcellentMigrations.DangerExplanations do
           "column.",
       fix:
         "It takes two deployments. In the first one remove the column from the code, also from the " <>
-          "Ecto schema. In the second one remove it from the database.",
+          "Ecto schema. In the second one remove it from the database. If the column is `NOT NULL` " <>
+          "without a default, allow `NULL` in it before the first deployment. Otherwise saving new " <>
+          "rows fails.",
       section: "removing-a-column"
     },
     column_renamed: %{
@@ -52,8 +62,9 @@ defmodule ExcellentMigrations.DangerExplanations do
     },
     column_type_changed: %{
       why:
-        "The whole table may be rewritten. It blocks writes, and in Postgres reads too. Some changes " <>
-          "are safe, e.g. from varchar to text in Postgres.",
+        "The whole table may be rewritten. It blocks writes, and in Postgres reads too. It's safe if " <>
+          "the type stays the same, e.g. when you only set a default. Some other changes are safe " <>
+          "too, e.g. from varchar to text in Postgres.",
       fix:
         "If this change is not safe, it takes several deployments: add a new column, write to both, " <>
           "backfill it, read from the new one, and then remove the old one.",
@@ -62,10 +73,9 @@ defmodule ExcellentMigrations.DangerExplanations do
     column_volatile_default: %{
       why:
         "The default can be different for each row, so the whole table is rewritten. It blocks " <>
-          "writes, and in Postgres reads too.",
-      fix:
-        "Add the column without a default and set the default in the next migration. Then backfill " <>
-          "existing rows.",
+          "writes, and in Postgres reads too. Columns `:serial` and `:bigserial` also have such a " <>
+          "default.",
+      fix: @default_fix,
       section: "column-with-volatile-default"
     },
     generated_column_added: %{
@@ -101,10 +111,12 @@ defmodule ExcellentMigrations.DangerExplanations do
     },
     index_not_concurrently: %{
       why:
-        "It blocks writes to the table until it's done. MySQL does it only for indexes on expressions.",
+        "It blocks writes to the table until it's done. In MySQL it's reported only for indexes on " <>
+          "expressions.",
       fix:
         "In Postgres, use `concurrently: true` in a separate migration with " <>
-          "`@disable_ddl_transaction true` and `@disable_migration_lock true`.",
+          "`@disable_ddl_transaction true` and `@disable_migration_lock true`. In MySQL, do it when " <>
+          "there is little traffic.",
       section: "adding-an-index-non-concurrently"
     },
     json_column_added: %{
@@ -130,25 +142,30 @@ defmodule ExcellentMigrations.DangerExplanations do
         "In Postgres it blocks reads and writes while every row is checked. It fails if any row has " <>
           "`NULL`.",
       fix:
-        "In Postgres, add a check constraint `... IS NOT NULL` with `validate: false` and backfill " <>
-          "existing rows. Then validate the constraint in the next deployment.",
+        "First make sure that the code doesn't save `NULL`, and backfill existing rows. Then, in " <>
+          "Postgres, add a check constraint `... IS NOT NULL` with `validate: false`, and validate " <>
+          "it in a separate migration.",
       section: "setting-not-null-on-an-existing-column"
     },
     operation_delete: %{why: @backfill_reason, fix: @backfill_fix, section: "backfilling-data"},
     operation_insert: %{
       why:
-        "If the migration also alters a table, the whole table is locked until all rows are inserted " <>
-          "and the transaction ends.",
-      fix: @backfill_fix,
+        "If the migration also alters a table, Postgres locks the whole table until all rows are " <>
+          "inserted.",
+      fix:
+        "Insert rows in a separate migration. If there are many, use `@disable_ddl_transaction true` " <>
+          "and small batches. Make sure that it can be run again, e.g. with a unique index and " <>
+          "`on_conflict: :nothing`, because after an error the finished batches are not rolled back.",
       section: "backfilling-data"
     },
     operation_update: %{why: @backfill_reason, fix: @backfill_fix, section: "backfilling-data"},
     raw_sql_executed: %{
       why: "SQL is not analyzed, so it's not known if it's safe.",
       fix:
-        "Check that it doesn't block or rewrite a large table, and that running instances of the " <>
-          "application still work after it. Then mark it as safe. `ALTER TABLE ... VALIDATE CONSTRAINT ...` " <>
-          "is safe in Postgres.",
+        "If Ecto has a function for it, use it, because then it's analyzed. Otherwise check that it " <>
+          "doesn't block or rewrite a large table, and that running instances of the application " <>
+          "still work after it. `ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate migration is " <>
+          "safe in Postgres.",
       section: "executing-sql-directly"
     },
     string_column_added: %{
@@ -169,8 +186,8 @@ defmodule ExcellentMigrations.DangerExplanations do
     table_renamed: %{
       why: "Queries fail in running instances of the application that use the old name.",
       fix:
-        "Don't rename the table. Rename only the Ecto schema. Renaming the table itself takes " <>
-          "several deployments.",
+        "Don't rename the table. Rename only the module with the Ecto schema, and leave " <>
+          "`schema \"old_name\"` in it. Renaming the table itself takes several deployments.",
       section: "renaming-a-table"
     }
   }

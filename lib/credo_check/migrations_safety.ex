@@ -21,7 +21,9 @@ if Code.ensure_loaded?(Credo.Check) do
         Each issue tells why the operation is dangerous and how to fix it, with a link to examples in
         README. The same README is in the folder of the dependency, `excellent_migrations/README.md`.
 
-        After you make sure that an operation is safe, mark it with a comment, e.g.
+        Some operations are reported also after the fix, e.g. a column removed in the second
+        deployment. After you make sure that an operation is safe, mark it with a comment that has the
+        name of the danger, e.g. for "Column removed":
 
             # excellent_migrations:safety-assured-for-next-line column_removed
             remove :size

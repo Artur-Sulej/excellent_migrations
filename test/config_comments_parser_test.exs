@@ -39,7 +39,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
 
   test "suggests a similar type" do
     for {type, suggestion} <- [
-          {"column-remved", "column_remved. Did you mean column_removed?"},
+          {"column-remved", "column-remved. Did you mean column_removed?"},
           {"remove_column", "remove_column. Did you mean column_removed?"},
           {"RAW_SQL_EXECUTED", "RAW_SQL_EXECUTED. Did you mean raw_sql_executed?"},
           {"all", "all"},
@@ -60,6 +60,14 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
       output = capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end)
       assert output =~ "#{typo}. Did you mean #{name}?"
     end
+  end
+
+  test "prints unknown words the way they are written" do
+    source_code =
+      "# excellent_migrations:safety-assured-for-this-file raw-sql-executed - small-table"
+
+    assert capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end) =~
+             "in line 1: -, small-table\n"
   end
 
   test "doesn't print a warning about any of known types" do

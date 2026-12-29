@@ -31,29 +31,27 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
   end
 
   defp read_types(string, place) do
-    types =
-      string |> String.split([" ", ",", "\t", "\r"], trim: true) |> Enum.map(&prepare_type/1)
-
-    unknown = Enum.reject(types, &(&1 in DangerExplanations.types()))
+    words = String.split(string, [" ", ",", "\t", "\r"], trim: true)
+    unknown = Enum.reject(words, &(prepare_type(&1) in DangerExplanations.types()))
 
     if unknown != [] do
       names = Enum.join(unknown, ", ")
       warn("Unknown type in config comment in #{place}: #{names}#{build_suggestion(unknown)}")
     end
 
-    types
+    Enum.map(words, &prepare_type/1)
   end
 
   defp build_suggestion(unknown) do
-    case for type <- unknown, similar = find_similar(type), uniq: true, do: similar do
+    case for word <- unknown, similar = find_similar(word), uniq: true, do: similar do
       [] -> ""
       similar -> ". Did you mean #{Enum.join(similar, ", ")}?"
     end
   end
 
   # A typo in one letter gives more than 0.9, other words usually less than 0.8
-  defp find_similar(unknown) do
-    name = unknown |> Atom.to_string() |> String.downcase()
+  defp find_similar(word) do
+    name = word |> prepare_type() |> Atom.to_string() |> String.downcase()
     similarity = &String.bag_distance(name, Atom.to_string(&1))
     type = Enum.max_by(DangerExplanations.types(), similarity)
     if similarity.(type) > 0.8, do: type

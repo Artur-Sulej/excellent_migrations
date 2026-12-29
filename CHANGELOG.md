@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+### Added
+- Warning about unknown types in config comments, e.g. `index_not_concurently`. Such types are ignored, like
+  before
+
+### Fixed
+- Warnings about config comments no longer break output of `mix credo --format json`
+
 ## [0.2.1] - 2026-12-29
 Results of checks don't change in this version, only messages.
 
@@ -121,7 +129,8 @@ reported. Set `start_after` to skip the old ones.
 ### Added
 - First release!
 
-[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.10...v0.2.0
 [0.1.10]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.9...v0.1.10

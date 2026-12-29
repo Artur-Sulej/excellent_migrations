@@ -11,10 +11,15 @@ defmodule ExcellentMigrations.AstParser do
 
   @serial_types [:smallserial, :serial, :bigserial, :serial2, :serial4, :serial8]
 
-  # They return the same value for all rows, so Postgres doesn't have to rewrite the table
+  # They return the same value for all rows, so Postgres doesn't have to rewrite the table. None of
+  # them is volatile in `pg_proc` of Postgres 11-18 (`timezone` has such a variant only for `timetz`).
   @stable_sql_functions ~w(
-    cast current_time current_timestamp date_trunc localtime localtimestamp now
-    statement_timestamp timezone transaction_timestamp
+    abs age btrim cast ceil ceiling coalesce concat concat_ws current_time current_timestamp date
+    date_part date_trunc decode encode extract floor format greatest initcap json_array json_build_array
+    json_build_object json_object jsonb_build_array jsonb_build_object least left length localtime
+    localtimestamp lower lpad make_date make_interval md5 now nullif repeat replace reverse right
+    round rpad sha256 statement_timestamp string_to_array substring timezone to_char to_date to_json
+    to_jsonb to_timestamp transaction_timestamp trim trunc upper
   )
 
   # Types with a length or a precision, e.g. `'a'::varchar(10)`, look like functions
@@ -196,18 +201,25 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
-  defp volatile?({:fragment, _, [sql]}) when is_binary(sql), do: calls_volatile_function?(sql)
-
-  defp volatile?({:fragment, _, [{sigil, _, [{:<<>>, _, [sql]}, _]}]})
-       when sigil in [:sigil_s, :sigil_S] and is_binary(sql),
-       do: calls_volatile_function?(sql)
-
-  defp volatile?({:fragment, sql}) when is_binary(sql), do: calls_volatile_function?(sql)
-  defp volatile?({:fragment, _}), do: true
-
   # SQL that can't be read from AST may be volatile
-  defp volatile?({:fragment, _, _}), do: true
-  defp volatile?(_), do: false
+  defp volatile?(default) do
+    case read_fragment(default) do
+      {:ok, sql} -> calls_volatile_function?(sql)
+      :unknown -> true
+      :not_fragment -> false
+    end
+  end
+
+  defp read_fragment({:fragment, _, [sql]}) when is_binary(sql), do: {:ok, sql}
+
+  defp read_fragment({:fragment, _, [{sigil, _, [{:<<>>, _, [sql]}, _]}]})
+       when sigil in [:sigil_s, :sigil_S] and is_binary(sql),
+       do: {:ok, sql}
+
+  defp read_fragment({:fragment, sql}) when is_binary(sql), do: {:ok, sql}
+  defp read_fragment({:fragment, _}), do: :unknown
+  defp read_fragment({:fragment, _, _}), do: :unknown
+  defp read_fragment(_), do: :not_fragment
 
   defp calls_volatile_function?(sql) do
     sql_without_strings = String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
@@ -380,13 +392,26 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
-  # A default that can't be read from AST, e.g. a module attribute, may be a volatile fragment.
-  # It's marked, because then it's not safe in newer databases.
-  defp default_danger_type({:fragment, _, _}), do: :column_added_with_default
-  defp default_danger_type({:fragment, _}), do: :column_added_with_default
+  # Some defaults are not safe in all newer databases, so they are marked for `DatabaseConfig`:
+  # - one that can't be read from AST, e.g. a module attribute, may be a volatile fragment
+  # - for an expression in parentheses MySQL copies the table. Ecto uses it for maps too.
+  defp default_danger_type({:%{}, _, _}), do: :column_added_with_expression_default
 
   defp default_danger_type(default) do
-    if literal?(default), do: :column_added_with_default, else: :column_added_with_unknown_default
+    case read_fragment(default) do
+      {:ok, sql} ->
+        if sql |> String.trim_leading() |> String.starts_with?("("),
+          do: :column_added_with_expression_default,
+          else: :column_added_with_default
+
+      :unknown ->
+        :column_added_with_unknown_default
+
+      :not_fragment ->
+        if literal?(default),
+          do: :column_added_with_default,
+          else: :column_added_with_unknown_default
+    end
   end
 
   defp literal?({:<<>>, _, _}), do: true

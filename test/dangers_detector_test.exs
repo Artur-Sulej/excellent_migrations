@@ -218,6 +218,26 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     end
   end
 
+  test "treats expressions in parentheses as unsafe defaults in MySQL" do
+    detect = fn default, engine, version ->
+      detect_dangers(
+        "alter table(:recipes) do\n  add :value, :map, default: #{default}\nend",
+        database: [engine: engine, version: version]
+      )
+    end
+
+    for default <- ["%{}", ~S|%{"a" => 1}|, ~s|fragment("('[]')")|, ~s|fragment(" (NOW())")|] do
+      assert [column_added_with_default: 2] == detect.(default, :mysql, "8.4"), default
+      assert [] == detect.(default, :mariadb, "10.11"), default
+      assert [] == detect.(default, :postgres, "18"), default
+      assert [column_added_with_default: 2] == detect.(default, :mariadb, "10.2"), default
+    end
+
+    for default <- ["1", "nil", ~s|"a"|, ~s|fragment("NOW()")|, ~s|fragment("CURRENT_TIMESTAMP")|] do
+      assert [] == detect.(default, :mysql, "8.4"), default
+    end
+  end
+
   test "treats defaults that can't be read as unsafe for every database version" do
     source_code = """
     @random_uuid fragment("gen_random_uuid()")

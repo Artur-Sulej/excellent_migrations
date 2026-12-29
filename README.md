@@ -248,7 +248,7 @@ end
 
 ### Adding a generated column
 
-Adding a stored generated column or an identity column to an existing table causes the table to be rewritten, because the value has to be saved in every row. During this time, reads and writes are blocked in Postgres.
+Adding a stored generated column or an identity column to an existing table causes the table to be rewritten, because the value has to be saved in every row. During this time, reads and writes are blocked in Postgres, and writes are blocked in MySQL and MariaDB.
 
 **BAD ❌**
 
@@ -264,7 +264,7 @@ end
 
 **GOOD ✅**
 
-In Postgres 18+ and in MySQL use a virtual generated column. It's computed when it's read, so the table is not rewritten.
+In Postgres 18+, MySQL and MariaDB use a virtual generated column. It's computed when it's read, so the table is not rewritten.
 
 ```elixir
 def change do
@@ -272,7 +272,7 @@ def change do
     # Postgres 18+
     add :slug, :text, generated: "ALWAYS AS (lower(name)) VIRTUAL"
 
-    # MySQL, Ecto adds "AS" itself
+    # MySQL and MariaDB, Ecto adds "AS" itself
     add :slug, :string, generated: "(lower(name)) VIRTUAL"
   end
 end
@@ -1036,7 +1036,9 @@ Supported engines are `:postgres`, `:mysql`, and `:mariadb`.
 Currently, this configuration applies to adding a column with a non-volatile default. This is safe
 in Postgres 11+, MySQL 8.0.12+, and MariaDB 10.3.2+. Without this configuration, Excellent
 Migrations keeps reporting the operation as potentially dangerous. Defaults that can't be read from
-the code, e.g. `default: @default`, are always reported, because they may be volatile.
+the code, e.g. `default: @default`, are always reported, because they may be volatile. In MySQL also
+maps and expressions in parentheses, e.g. `default: %{}`, are reported, because MySQL copies the
+table for them.
 
 ## Migrations folders
 

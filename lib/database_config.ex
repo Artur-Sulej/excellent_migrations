@@ -8,23 +8,30 @@ defmodule ExcellentMigrations.DatabaseConfig do
       postgres: [11, 0, 0],
       mysql: [8, 0, 12],
       mariadb: [10, 3, 2]
+    },
+    # MySQL copies the table for each default like `(JSON_OBJECT())`
+    column_added_with_expression_default: %{
+      postgres: [11, 0, 0],
+      mariadb: [10, 3, 2]
     }
   }
 
-  def reject_safe_operations(dangers, nil), do: name_unknown_defaults(dangers)
+  # They are marked by `AstParser` only to not treat them as safe
+  @marked_defaults [:column_added_with_expression_default, :column_added_with_unknown_default]
+
+  def reject_safe_operations(dangers, nil), do: unmark_defaults(dangers)
 
   def reject_safe_operations(dangers, database) do
     {engine, version} = parse(database)
 
     dangers
     |> Enum.reject(fn {danger_type, _line} -> safe?(danger_type, engine, version) end)
-    |> name_unknown_defaults()
+    |> unmark_defaults()
   end
 
-  # They are marked by `AstParser` only to not treat them as safe
-  defp name_unknown_defaults(dangers) do
+  defp unmark_defaults(dangers) do
     Enum.map(dangers, fn
-      {:column_added_with_unknown_default, line} -> {:column_added_with_default, line}
+      {type, line} when type in @marked_defaults -> {:column_added_with_default, line}
       danger -> danger
     end)
   end

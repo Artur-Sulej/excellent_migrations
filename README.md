@@ -66,29 +66,38 @@ Add `ExcellentMigrations.CredoCheck.MigrationsSafety` and include your migration
 ```
 
 
-Example credo warnings:
+Each issue tells why the operation is dangerous and how to fix it:
 
 ```
   Warnings - please take a look
 ┃
-┃ [W] ↗ Raw sql executed
-┃       apps/cookbook/priv/repo/migrations/20211024133700_create_recipes.exs:13 #(Cookbook.Repo.Migrations.CreateRecipes.up)
-┃ [W] ↗ Index not concurrently
-┃       apps/cookbook/priv/repo/migrations/20211024133705_create_index_on_veggies.exs:37 #(Cookbook.Repo.Migrations.CreateIndexOnVeggies.up)
+┃ [W] ↗ Json column added. In Postgres, type `json` has no equality operator, so queries with
+┃       `SELECT DISTINCT` can fail. Fix: Use `:jsonb`. More:
+┃       https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.1/README.md#adding-a-json-column
+┃       priv/repo/migrations/20211024133700_create_recipes.exs:13 #(Cookbook.Repo.Migrations.CreateRecipes.up)
 ```
 
 ### mix task
 
 `mix excellent_migrations.check_safety`
 
-This mix task analyzes migrations and prints a warning for each danger detected, with a link to its
-explanation:
+This mix task analyzes migrations. It explains each type of danger that was found, tells how to fix it,
+and lists all places:
 
 ```
-[warning] Index not concurrently in priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
-  https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.0/README.md#adding-an-index-non-concurrently
+[warning] Index not concurrently
+  Why: It blocks writes to the table until it's done. MySQL does it only for indexes on
+       expressions.
+  Fix: In Postgres, use `concurrently: true` in a separate migration with
+       `@disable_ddl_transaction true` and `@disable_migration_lock true`.
+  More: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.1/README.md#adding-an-index-non-concurrently
+  Found in:
+    priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
+    priv/repo/migrations/20211026080012_create_index_on_recipes.exs:7
 
-Potentially dangerous operations: 1, files: 1
+Potentially dangerous operations: 2, files: 2
+After you make sure that an operation is safe, mark it as safe: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.1/README.md#assuring-safety
+You can also read it offline in deps/excellent_migrations/README.md
 ```
 
 If any danger is detected, the task exits with code 1, so you can use it in CI. To check only chosen files, list them

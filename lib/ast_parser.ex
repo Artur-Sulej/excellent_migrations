@@ -38,8 +38,8 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect({:alter, _, [table, _]} = ast, new_tables) do
-    # A table without records can be rewritten safely
-    if NewTables.member?(new_tables, table), do: [], else: detect_rewriting(ast)
+    # It's safe if the table has no records
+    if NewTables.member?(new_tables, table), do: [], else: detect_added_columns(ast)
   end
 
   defp detect({:create, meta, [{:constraint, _, [table, _name, options]}]}, new_tables) do
@@ -92,8 +92,8 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect(operation, new_tables), do: IndexParser.parse_operation(operation, new_tables)
 
-  # Operations that may rewrite the whole table
-  defp detect_rewriting(ast) do
+  # Added columns that rewrite the whole table or fail if it has any rows
+  defp detect_added_columns(ast) do
     columns = collect(ast, &added_column/1)
 
     with_default =
@@ -102,20 +102,30 @@ defmodule ExcellentMigrations.AstParser do
 
     volatile = for c <- columns, volatile?(c), do: {:column_volatile_default, c.meta[:line]}
     generated = for c <- columns, generated?(c), do: {:generated_column_added, c.meta[:line]}
-    with_default ++ volatile ++ generated
+    required = for c <- columns, required?(c), do: {:required_column_added, c.meta[:line]}
+    with_default ++ volatile ++ generated ++ required
   end
 
   defp added_column({function, meta, [_, type | options]}) when function in @add_functions,
     do: [column(meta, type, List.first(options))]
 
-  defp added_column({:timestamps, meta, [options]}),
-    do: [%{column(meta, nil, options) | generated: nil}]
+  defp added_column({:timestamps, meta, args}) do
+    options = if is_list(args), do: List.first(args)
+    null = options |> Options.read() |> Keyword.get(:null, false)
+    [%{column(meta, nil, options) | generated: nil, not_null?: null == false}]
+  end
 
   defp added_column(_), do: []
 
   defp column(meta, type, options) do
-    default = options |> Options.read() |> Keyword.fetch(:default)
-    %{meta: meta, type: type, default: default, generated: Options.get(options, :generated)}
+    %{
+      meta: meta,
+      type: type,
+      default: options |> Options.read() |> Keyword.fetch(:default),
+      generated: Options.get(options, :generated),
+      not_null?:
+        Options.get(options, :null) == false or Options.get(options, :primary_key) == true
+    }
   end
 
   # A serial column is an integer with a default taken from a sequence
@@ -144,6 +154,13 @@ defmodule ExcellentMigrations.AstParser do
     Regex.match?(~r/\b(STORED|PERSISTENT|PERSISTED|IDENTITY)\b/i, code) or
       not Regex.match?(~r/\bVIRTUAL\b/i, code)
   end
+
+  # Existing rows have no value for it. Columns that get it on their own are not reported.
+  defp required?(%{type: type}) when type in [:identity | @serial_types], do: false
+  defp required?(%{generated: generated}) when generated != nil, do: false
+
+  defp required?(%{default: default} = column),
+    do: column.not_null? and default in [:error, {:ok, nil}]
 
   defp reference({:references, _, args}, meta) do
     options = if is_list(args), do: Enum.at(args, 1)

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- Detecting required columns without a default added to an existing table, e.g. `add :size, :integer, null: false`
+  or `timestamps()`. In Postgres they fail if the table has any rows
+
 ### Fixed
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
 

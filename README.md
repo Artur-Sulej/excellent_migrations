@@ -134,6 +134,7 @@ Potentially dangerous operations:
 - [Adding a column with a default value](#adding-a-column-with-a-default-value)
 - [Adding a generated column](#adding-a-generated-column)
 - [Adding a reference or foreign key](#adding-a-reference-or-foreign-key)
+- [Adding a required column without a default](#adding-a-required-column-without-a-default)
 - [Backfilling data](#backfilling-data)
 - [Changing the type of a column](#changing-the-type-of-a-column)
 - [Column with volatile default](#column-with-volatile-default)
@@ -372,6 +373,58 @@ both tables, you may lock writes to both tables when creating the column for mil
 100+ million records, the difference becomes seconds which is more likely to be felt and cause timeouts.
 The differentiating metric is the time that both tables are locked from writes. Therefore, err on the side
 of safety and separate constraint validation from referenced column creation when there is any data in the table.
+
+---
+
+### Adding a required column without a default
+
+Existing rows have no value for a new `NOT NULL` column. If the table has any rows, the migration fails in Postgres. MySQL and MariaDB fill existing rows with e.g. `0` or an empty string. For dates MySQL fails, and MariaDB saves `0000-00-00`. It works on an empty table, so usually the problem shows up only in production.
+
+There is also another problem in every database: until the new code is deployed, running instances of the application don't know the column, so saving new rows fails.
+
+**BAD ❌**
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :servings, :integer, null: false
+
+    # They are required too, unless `null: true` is set
+    timestamps()
+  end
+end
+```
+
+**GOOD ✅**
+
+If one value fits all existing rows, set it as the default:
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :servings, :integer, null: false, default: 1
+    timestamps(default: fragment("now()"))
+  end
+end
+```
+
+It's safe in newer databases. In older ones it may [rewrite the table](#adding-a-column-with-a-default-value).
+
+Otherwise, take a phased approach:
+
+1. Add the column without `null: false`
+1. In application code, save the new column
+1. [Backfill](#backfilling-data) existing rows
+1. [Set NOT NULL](#setting-not-null-on-an-existing-column)
+
+```elixir
+def change do
+  alter table("recipes") do
+    add :servings, :integer
+    timestamps(null: true)
+  end
+end
+```
 
 ---
 
@@ -1095,6 +1148,7 @@ Possible operation types are:
 * `operation_insert`
 * `operation_update`
 * `raw_sql_executed`
+* `required_column_added`
 * `string_column_added`
 * `table_dropped`
 * `table_renamed`

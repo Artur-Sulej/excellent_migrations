@@ -736,11 +736,74 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [
              column_added_with_default: 2,
              column_added_with_default: 3,
-             column_volatile_default: 3
+             column_volatile_default: 3,
+             required_column_added: 4,
+             required_column_added: 5
            ] == AstParser.parse(ast)
 
     ast_create = string_to_ast("create table(:recipes), do: timestamps(default: fragment(sql))")
     assert [] == AstParser.parse(ast_create)
+  end
+
+  test "detects required column added" do
+    for column <- [
+          "add :size, :integer, null: false",
+          "add(:size, :integer, [{:null, false} | opts])",
+          "add_if_not_exists :size, :integer, null: false",
+          "add :size, @type, null: false",
+          "add :id, :bigint, primary_key: true",
+          "add :cookbook_id, references(:cookbooks, validate: false), null: false",
+          "timestamps()",
+          "timestamps",
+          "timestamps(type: :utc_datetime, updated_at: false)",
+          "timestamps(null: false)",
+          "timestamps(@options)"
+        ] do
+      assert [required_column_added: 2] == parse_in_alter(column), column
+    end
+
+    assert [column_added_with_default: 2, required_column_added: 2] ==
+             parse_in_alter("add :size, :integer, null: false, default: nil")
+  end
+
+  test "does not detect required column added to a new table with prefix/0" do
+    ast =
+      string_to_ast("""
+      create table(:recipes, prefix: prefix())
+      alter table(:recipes, prefix: prefix()), do: timestamps()
+      """)
+
+    assert [] == AstParser.parse(ast)
+  end
+
+  test "does not detect required column added if existing rows get a value" do
+    for column <- [
+          "add :size, :integer",
+          "add :size, :integer, null: true",
+          "add :size, :integer, null: @null",
+          "add :size, :integer, options",
+          "add :id, :bigint, primary_key: false",
+          "timestamps(null: true)",
+          "timestamps(null: @null)"
+        ] do
+      assert [] == parse_in_alter(column), column
+    end
+
+    for {column, type} <- [
+          {"add :size, :integer, null: false, default: 1", :column_added_with_default},
+          {"add :size, :integer, null: false, default: false", :column_added_with_default},
+          {"timestamps(default: fragment(\"now()\"))", :column_added_with_default},
+          {"add :size, :serial, null: false", :column_volatile_default},
+          {"add :id, :bigserial, primary_key: true", :column_volatile_default},
+          {"add :size, :identity, null: false", :generated_column_added},
+          {"add :size, :integer, null: false, generated: \"ALWAYS AS (a) STORED\"",
+           :generated_column_added}
+        ] do
+      assert [{type, 2}] == parse_in_alter(column), column
+    end
+
+    virtual = "add :size, :integer, null: false, generated: \"ALWAYS AS (a) VIRTUAL\""
+    assert [] == parse_in_alter(virtual)
   end
 
   test "detects column removed" do
@@ -781,6 +844,8 @@ defmodule ExcellentMigrations.AstParserTest do
         alter table(:recipes) do
           add :identifier, :uuid, default: fragment("gen_random_uuid()")
           add :number, :identity
+          add :size, :integer, null: false
+          timestamps()
         end
         """)
 
@@ -985,8 +1050,16 @@ defmodule ExcellentMigrations.AstParserTest do
       end
       """)
 
-    assert [column_reference_added: 3, column_reference_added: 4, column_type_changed: 5] ==
-             AstParser.parse(alter_table)
+    assert [
+             column_reference_added: 3,
+             column_reference_added: 4,
+             column_type_changed: 5,
+             required_column_added: 4
+           ] == AstParser.parse(alter_table)
+  end
+
+  defp parse_in_alter(column) do
+    "alter table(:recipes) do\n  #{column}\nend" |> string_to_ast() |> AstParser.parse()
   end
 
   defp parse_column_with_default(sql) do

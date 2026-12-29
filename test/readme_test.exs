@@ -2,10 +2,9 @@ defmodule ExcellentMigrations.ReadmeTest do
   use ExUnit.Case, async: true
   alias ExcellentMigrations.{DangerExplanations, DangersDetector}
 
-  @config [
-    database: [engine: :postgres, version: 10],
-    enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]
-  ]
+  @config [enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]]
+  @old_database [engine: :postgres, version: 10]
+  @new_database [engine: :postgres, version: 18]
 
   # They can't be avoided, so they need a config comment
   @unavoidable [:column_removed, :column_type_changed, :index_dropped, :raw_sql_executed]
@@ -15,7 +14,7 @@ defmodule ExcellentMigrations.ReadmeTest do
     assert length(examples) > 15
 
     for {section, code} <- examples do
-      sections = code |> detect_dangers() |> Enum.map(&linked_section/1)
+      sections = code |> detect_dangers(@old_database) |> Enum.map(&linked_section/1)
       assert section in sections, "#{section}\n#{code}"
     end
   end
@@ -24,8 +23,16 @@ defmodule ExcellentMigrations.ReadmeTest do
     examples = examples("GOOD ✅")
     assert length(examples) > 15
 
-    for {_section, code} <- examples do
-      dangers = detect_dangers(code) -- [:migration_not_reversible, :string_column_added]
+    for {section, code} <- examples do
+      # Other sections use defaults that are safe in newer databases
+      database =
+        if section == "adding-a-column-with-a-default-value",
+          do: @old_database,
+          else: @new_database
+
+      dangers =
+        detect_dangers(code, database) -- [:migration_not_reversible, :string_column_added]
+
       assert [] == dangers -- @unavoidable, code
     end
   end
@@ -56,10 +63,10 @@ defmodule ExcellentMigrations.ReadmeTest do
     DangerExplanations.fetch!(type).section
   end
 
-  defp detect_dangers(code) do
+  defp detect_dangers(code, database) do
     code
     |> Code.string_to_quoted!()
-    |> DangersDetector.detect_dangers(code, @config)
+    |> DangersDetector.detect_dangers(code, [{:database, database} | @config])
     |> Keyword.keys()
     |> Enum.uniq()
   end

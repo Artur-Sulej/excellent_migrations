@@ -68,5 +68,7 @@ defmodule ExcellentMigrations.NewTables do
 
   defp read(value) when is_atom(value) or is_binary(value), do: {:ok, to_string(value)}
   defp read({:@, _, [{attribute, _, context}]}) when is_atom(context), do: {:ok, {:@, attribute}}
+  # `prefix/0` from `Ecto.Migration`, which returns the same value during the whole migration
+  defp read({:prefix, _, []}), do: {:ok, :prefix}
   defp read(_), do: :error
 end

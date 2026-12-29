@@ -169,6 +169,16 @@ defmodule ExcellentMigrations.DangerExplanations do
           "safe in Postgres.",
       section: "executing-sql-directly"
     },
+    required_column_added: %{
+      why:
+        "Existing rows have no value for it. If there are any, the migration fails, or MySQL and MariaDB " <>
+          "fill them with e.g. `0` or `''`. Until the new code is deployed, saving new rows fails too.",
+      fix:
+        "If one value fits all existing rows, set it as `default`. Otherwise add the column without " <>
+          "`null: false`, save it in the code, and backfill existing rows. Then set `NOT NULL` in " <>
+          "another migration. In `timestamps` you can use `null: true` too.",
+      section: "adding-a-required-column-without-a-default"
+    },
     string_column_added: %{
       why:
         "In Postgres, `:string` is not faster than `:text`, but saving more than 255 characters fails.",

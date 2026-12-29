@@ -42,6 +42,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             "test/*_migrations",
             "te?t/example_migrations",
             "{test,priv}/{example,other}_migrations",
+            "{test/example,priv/other}_migrations",
             "**/example_migrations",
             "test/**/example_migrations",
             "test/example_migrations/**",
@@ -65,9 +66,21 @@ defmodule ExcellentMigrations.FilesFinderTest do
     end
 
     test "raises on invalid folders" do
-      for folders <- ["priv/repo/migrations", ["."], ["./"], [""], [File.cwd!()], [:migrations]] do
+      for folders <- [
+            "priv/repo/migrations",
+            ["."],
+            ["./"],
+            [""],
+            [File.cwd!()],
+            [:migrations],
+            ["priv/[z-a]/migrations"]
+          ] do
         assert_raise ArgumentError, ~r/invalid :migrations_paths/, fn ->
           FilesFinder.get_migrations_paths(migrations_paths: folders)
+        end
+
+        assert_raise ArgumentError, ~r/invalid :migrations_paths/, fn ->
+          FilesFinder.relevant_file?("priv/repo/migrations/1_a.exs", migrations_paths: folders)
         end
       end
     end
@@ -142,7 +155,12 @@ defmodule ExcellentMigrations.FilesFinderTest do
             {"priv/*/migrations", "priv/migrations", false},
             {"priv/[^r]*/migrations", "priv/repo/migrations", true},
             {"priv/[^r]*/migrations", "priv/tenant/migrations", false},
-            {"priv/a.b/migrations", "priv/a_b/migrations", false}
+            {"priv/a.b/migrations", "priv/a_b/migrations", false},
+            {"{priv/repo,priv/tenant}/migrations", "priv/repo/migrations", true},
+            {"{priv/repo,priv/tenant}/migrations", "priv/tenant/migrations", true},
+            {"{priv/repo,priv/tenant}/migrations", "priv/other/migrations", false},
+            {"priv/{a,b{1,2}}/migrations", "priv/b2/migrations", true},
+            {"priv/{a,b{1,2}}/migrations", "priv/b/migrations", false}
           ] do
         actual = FilesFinder.relevant_file?("#{path}/#{@migration}", migrations_paths: [folder])
         assert expected == actual, "#{folder} #{path}"

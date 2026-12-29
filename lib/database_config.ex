@@ -103,6 +103,9 @@ defmodule ExcellentMigrations.DatabaseConfig do
     Expected engine to be one of #{inspect(@engines)} and version to be a string or an integer, e.g.
 
         config :excellent_migrations, database: [engine: :postgres, version: "16.4"]
+
+    Without an engine it's detected from the installed driver, but exactly one of `postgrex` and
+    `myxql` has to be installed in the current Mix environment.
     """
   end
 end

@@ -111,16 +111,42 @@ defmodule ExcellentMigrations.AstParser do
 
   # MySQL blocks writes only for indexes on expressions, so they are marked for `DatabaseConfig`
   defp index_danger_type(columns) do
-    if columns |> List.wrap() |> Enum.any?(&expression?/1),
+    if expression_column?(columns),
       do: :expression_index_not_concurrently,
       else: :index_not_concurrently
   end
 
-  # E.g. `"(lower(name))"` or `desc: "(lower(name))"`
-  defp expression?({_direction, column}), do: expression?(column)
+  defp expression_column?(column) when is_atom(column), do: false
+  defp expression_column?(column) when is_binary(column), do: expression?(column)
 
-  defp expression?(column),
-    do: is_binary(column) and column |> String.trim_leading() |> String.starts_with?("(")
+  defp expression_column?(columns) when is_list(columns),
+    do: Enum.any?(columns, &expression_column?/1)
+
+  # E.g. `desc: "(lower(name))"`
+  defp expression_column?({_direction, column}), do: expression_column?(column)
+
+  # `[:name] ++ columns` and `[:name | columns]`
+  defp expression_column?({operator, _, [left, right]}) when operator in [:++, :|],
+    do: expression_column?(left) or expression_column?(right)
+
+  # `~w(name size)a`
+  defp expression_column?({sigil, _, [{:<<>>, _, [columns]}, _]})
+       when sigil in [:sigil_w, :sigil_W] and is_binary(columns),
+       do: columns |> String.split() |> Enum.any?(&expression?/1)
+
+  defp expression_column?({sigil, _, [{:<<>>, _, _} = column, _]})
+       when sigil in [:sigil_s, :sigil_S],
+       do: expression_column?(column)
+
+  # The beginning of `"(#{sql})"` or `"(" <> sql` is enough
+  defp expression_column?({operator, _, [beginning | _]})
+       when operator in [:<<>>, :<>] and is_binary(beginning) and beginning != "",
+       do: expression?(beginning)
+
+  # A column that can't be read from AST may be an expression
+  defp expression_column?(_), do: true
+
+  defp expression?(sql), do: sql |> String.trim_leading() |> String.starts_with?("(")
 
   defp detect_index_dropped({fun_name, location, [{operation, _, _} | _]})
        when fun_name in [:drop, :drop_if_exists] and operation in @index_types do

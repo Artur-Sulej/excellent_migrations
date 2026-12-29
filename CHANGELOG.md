@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-28
+## [0.2.0] - 2026-12-29
 This version finds dangers that were missed before, so migrations that passed the check may now be
 reported. Set `start_after` to skip the old ones.
 

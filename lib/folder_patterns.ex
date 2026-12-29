@@ -4,7 +4,9 @@ defmodule ExcellentMigrations.FolderPatterns do
 
   # Returns folders relative to the project, with braces replaced by all their alternatives
   def read(patterns) do
-    if is_list(patterns) and Enum.all?(patterns, &(is_binary(&1) and &1 != "")) do
+    # A regex made of an empty list would match all files
+    if is_list(patterns) and patterns != [] and
+         Enum.all?(patterns, &(is_binary(&1) and &1 != "")) do
       for pattern <- patterns,
           folder <- expand_braces(pattern),
           do: folder |> normalize() |> validate!()
@@ -86,7 +88,7 @@ defmodule ExcellentMigrations.FolderPatterns do
   defp validate!(folder) do
     unclosed_brace? = folder |> String.replace(~r/\[[^\]]*\]/, "") |> String.contains?("{")
 
-    case Regex.compile(wildcard_to_regex(folder), "u") do
+    case Regex.compile(wildcard_to_regex(folder <> "/"), "u") do
       {:ok, _regex} when not unclosed_brace? -> folder
       _ -> raise ArgumentError, error_message(folder)
     end

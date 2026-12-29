@@ -136,6 +136,10 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_table_dropped(_), do: []
 
+  defp detect_raw_sql({:execute_file, location, args}) when is_list(args) do
+    [{:raw_sql_executed, Keyword.get(location, :line)}]
+  end
+
   defp detect_raw_sql({:execute, location, _}) do
     [{:raw_sql_executed, Keyword.get(location, :line)}]
   end
@@ -175,6 +179,10 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_volatile_default({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] do
+    detect_fragment_default(options, location)
+  end
+
+  defp detect_column_volatile_default({:timestamps, location, [options]}) do
     detect_fragment_default(options, location)
   end
 
@@ -342,6 +350,12 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
+  # Function `repo` from `Ecto.Migration`
+  defp detect_records_modified({:., location, [{:repo, _, args}, operation]})
+       when args in [nil, []] and operation in @repo_write_operations do
+    [{danger_type(operation), Keyword.get(location, :line)}]
+  end
+
   defp detect_records_modified(_), do: []
 
   defp danger_type(op) when op in @repo_insert_operations, do: :operation_insert
@@ -350,13 +364,21 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect_column_added_with_default({fun_name, location, [_, _, options]})
        when fun_name in [:add, :add_if_not_exists] do
+    detect_default(options, location)
+  end
+
+  defp detect_column_added_with_default({:timestamps, location, [options]}) do
+    detect_default(options, location)
+  end
+
+  defp detect_column_added_with_default(_), do: []
+
+  defp detect_default(options, location) do
     case options |> Options.read() |> Keyword.fetch(:default) do
       {:ok, default} -> [{default_danger_type(default), Keyword.get(location, :line)}]
       :error -> []
     end
   end
-
-  defp detect_column_added_with_default(_), do: []
 
   # A default that can't be read from AST, e.g. a module attribute, may be a volatile fragment.
   # It's marked, because then it's not safe in newer databases.

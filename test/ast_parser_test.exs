@@ -592,6 +592,44 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [] == AstParser.parse(ast_create_empty_table)
   end
 
+  test "detects raw SQL executed from a file" do
+    assert [raw_sql_executed: 1] == AstParser.parse(string_to_ast(~s|execute_file("up.sql")|))
+  end
+
+  test "detects records modified with function repo" do
+    ast =
+      string_to_ast("""
+      repo().insert_all("recipes", rows)
+      repo().update_all(query, set: [size: 1])
+      repo.delete!(recipe)
+      repo().all(query)
+      """)
+
+    assert [operation_insert: 1, operation_update: 2, operation_delete: 3] ==
+             AstParser.parse(ast)
+  end
+
+  test "detects default of timestamps" do
+    ast =
+      string_to_ast("""
+      alter table(:recipes) do
+        timestamps(default: fragment("now()"))
+        timestamps(null: false, default: fragment("clock_timestamp()"))
+        timestamps()
+        timestamps(type: :utc_datetime)
+      end
+      """)
+
+    assert [
+             column_added_with_default: 2,
+             column_added_with_default: 3,
+             column_volatile_default: 3
+           ] == AstParser.parse(ast)
+
+    ast_create = string_to_ast("create table(:recipes), do: timestamps(default: fragment(sql))")
+    assert [] == AstParser.parse(ast_create)
+  end
+
   test "detects column removed" do
     ast1 = string_to_ast("remove(:size, :string)")
     assert [column_removed: 1] == AstParser.parse(ast1)

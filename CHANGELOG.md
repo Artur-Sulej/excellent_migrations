@@ -12,6 +12,12 @@
 - Detecting a constraint validated in the same migration that adds it with `validate: false`, or that changes any
   table before. The table stays locked during the validation then
 
+### Changed
+- Safe SQL is no longer reported as `raw_sql_executed`: `ALTER TABLE ... VALIDATE CONSTRAINT`, setting timeouts
+  and other session settings, `COMMENT ON`, `CREATE EXTENSION`, `CREATE SCHEMA`, `CREATE TYPE`, and a
+  simple `SELECT` that only reads data
+- The second argument of `execute(up, down)` is checked only with `check_down: true`, just like function `down`
+
 ### Fixed
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
 

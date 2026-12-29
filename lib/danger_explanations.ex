@@ -174,8 +174,7 @@ defmodule ExcellentMigrations.DangerExplanations do
       fix:
         "If Ecto has a function for it, use it, because then it's analyzed. Otherwise check that it " <>
           "doesn't block or rewrite a large table, and that running instances of the application " <>
-          "still work after it. `ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate migration is " <>
-          "safe in Postgres.",
+          "still work after it.",
       section: "executing-sql-directly"
     },
     required_column_added: %{

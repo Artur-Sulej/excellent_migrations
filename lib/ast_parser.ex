@@ -82,7 +82,11 @@ defmodule ExcellentMigrations.AstParser do
   defp detect({:rename, meta, [{:table, _, _}, _column, [to: _]]}, _),
     do: danger(:column_renamed, meta)
 
-  defp detect({:execute, meta, _}, _), do: danger(:raw_sql_executed, meta)
+  defp detect({:execute, meta, args}, _) do
+    safe? = is_list(args) and Enum.all?(args, &SqlParser.safe?/1)
+    danger(not safe? and :raw_sql_executed, meta)
+  end
+
   defp detect({:execute_file, meta, [_ | _]}, _), do: danger(:raw_sql_executed, meta)
 
   defp detect({:&, _, [{:/, _, [{:execute_file, meta, _}, _arity]}]}, _),
@@ -92,7 +96,7 @@ defmodule ExcellentMigrations.AstParser do
     # The first argument of functions from `Ecto.Adapters.SQL` is a repo
     sql = if sql_adapter?(module), do: Enum.at(args, 1), else: List.first(args)
     query? = repo?(module) or sql_adapter?(module)
-    danger(query? and not SqlParser.read_only?(sql) and :raw_sql_executed, meta)
+    danger(query? and not SqlParser.safe?(sql) and :raw_sql_executed, meta)
   end
 
   defp detect({:., meta, [module, operation]}, _) do

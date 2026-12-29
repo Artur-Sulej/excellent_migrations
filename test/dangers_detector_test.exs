@@ -61,6 +61,31 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              DangersDetector.detect_dangers(ast, source_code, check_down: true)
   end
 
+  test "checks SQL for a rollback only if it is configured" do
+    source_code = """
+    execute("ALTER TABLE dumplings VALIDATE CONSTRAINT positive_size", "DROP TABLE dumplings")
+    execute("COMMENT ON TABLE dumplings IS 'tasty'", fn -> repo().delete_all("dumplings") end)
+    execute("DROP TABLE dumplings", "")
+    """
+
+    assert [raw_sql_executed: 3] == detect_dangers(source_code)
+
+    captured = """
+    def change, do: execute(&execute_up/0, &execute_down/0)
+    defp execute_up, do: repo().query!("UPDATE dumplings SET size = 1")
+    defp execute_down, do: repo().query!("UPDATE dumplings SET size = 2")
+    """
+
+    assert [raw_sql_executed: 1] == detect_dangers(captured)
+
+    assert [
+             raw_sql_executed: 1,
+             operation_delete: 2,
+             raw_sql_executed: 2,
+             raw_sql_executed: 3
+           ] == detect_dangers(source_code, check_down: true)
+  end
+
   test "checks function down if it's called from other code" do
     assert [raw_sql_executed: 2] ==
              detect_dangers("""

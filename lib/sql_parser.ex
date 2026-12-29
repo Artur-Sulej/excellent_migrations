@@ -38,6 +38,16 @@ defmodule ExcellentMigrations.SqlParser do
 
   @read_only @not_volatile ++ @reading_functions ++ @keywords
 
+  @name ~S/(?:[\w.]|"[^"]+")+/
+
+  # They don't block reads or writes, also in a large table
+  @safe_statements [
+    ~r/^alter table (if exists )?(only )?#{@name} validate constraint #{@name}$/i,
+    ~r/^comment on /i,
+    ~r/^create (extension|schema|type) /i,
+    ~r/^(reset|set( local| session)?) (\w+_timeout|time ?zone|(maintenance_)?work_mem)\b[^,(]*$/i
+  ]
+
   # An expression in parentheses, e.g. `(lower(name))`
   def expression?(sql), do: sql |> String.trim_leading() |> String.starts_with?("(")
 
@@ -61,10 +71,10 @@ defmodule ExcellentMigrations.SqlParser do
     end
   end
 
-  # Tells if SQL given as AST only reads data, so it doesn't change or lock anything
-  def read_only?(ast) do
+  # Tells if SQL given as AST only reads data or is one of a few other safe operations
+  def safe?(ast) do
     case read(ast) do
-      {:ok, sql} -> not unclear?(sql) and sql |> statements() |> Enum.all?(&select?/1)
+      {:ok, sql} -> not unclear?(sql) and sql |> statements() |> Enum.all?(&safe_statement?/1)
       :unknown -> false
     end
   end
@@ -87,9 +97,12 @@ defmodule ExcellentMigrations.SqlParser do
     sql
     |> remove_strings()
     |> String.split(";")
-    |> Enum.map(&String.trim/1)
+    |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
     |> Enum.reject(&(&1 == ""))
   end
+
+  defp safe_statement?(statement),
+    do: select?(statement) or Enum.any?(@safe_statements, &Regex.match?(&1, statement))
 
   defp select?(statement) do
     Regex.match?(~r/^select\b/i, statement) and

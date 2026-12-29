@@ -21,8 +21,17 @@ defmodule ExcellentMigrations.AstNormalizer do
     end)
   end
 
+  # Removes code that runs only during a rollback: function `down` and `down` in `execute(up, down)`.
   # Function `down` is left if it's also called from other code, because it's not only a rollback then
   def remove_down(ast) do
+    ast =
+      Macro.prewalk(ast, fn
+        # Queries in a captured function are reported together with `execute`, so it has to stay
+        {:execute, _, [_up, {:&, _, _}]} = code_part -> code_part
+        {:execute, meta, [up, _down]} -> {:execute, meta, [up]}
+        code_part -> code_part
+      end)
+
     ast_without_down =
       Macro.prewalk(ast, fn
         {:def, meta, [{:down, _, args} | _]} when args in [nil, []] -> {:__block__, meta, []}

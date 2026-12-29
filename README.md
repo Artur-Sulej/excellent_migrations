@@ -827,7 +827,7 @@ If your constraint fails, then you should consider backfilling data first to cov
 
 ### Executing SQL directly
 
-Excellent Migrations can’t ensure safety for raw SQL statements. If Ecto has a function for the same operation, use it, because then it's analyzed. Otherwise make really sure that what you’re doing is safe, then use:
+Excellent Migrations can’t ensure safety for most raw SQL statements. If Ecto has a function for the same operation, use it, because then it's analyzed. Otherwise make really sure that what you’re doing is safe, then use:
 
 ```elixir
 defmodule Cookbook.ExecuteRawSql do
@@ -839,7 +839,17 @@ defmodule Cookbook.ExecuteRawSql do
 end
 ```
 
-Queries like `repo().query!("...")` and `Ecto.Adapters.SQL.query!(repo(), "...")` are reported too. The exception is a `SELECT` written directly in the call that only reads data. SQL from a variable or a module attribute is not analyzed, so it's always reported.
+Queries like `repo().query!("...")` and `Ecto.Adapters.SQL.query!(repo(), "...")` are reported too.
+
+Only these statements are known to be safe, so they are not reported:
+
+- `ALTER TABLE ... VALIDATE CONSTRAINT ...`, unless it's [after other changes in the same migration](#adding-a-check-constraint)
+- `SET`, `SET LOCAL` and `RESET` of timeouts, e.g. `lock_timeout`, and of time zone and memory settings
+- `COMMENT ON`
+- `CREATE EXTENSION`, `CREATE SCHEMA` and `CREATE TYPE`
+- a simple `SELECT` that only reads data. It's reported if it has e.g. `FOR UPDATE`, `WITH`, a comment or a less common function
+
+It works only for SQL written directly in the call. SQL from a variable or a module attribute is not analyzed, so it's always reported.
 
 ---
 
@@ -1176,7 +1186,7 @@ config :excellent_migrations, enable_checks: [:index_dropped, :migration_not_rev
 
 ## Checking `down`
 
-Rolling back is usually destructive, so function `down` is not checked by default, unless other code calls it. Turn it on with:
+Rolling back is usually destructive, so function `down` is not checked by default, unless other code calls it. The same applies to the second argument of `execute(up, down)`. Turn it on with:
 
 ```elixir
 config :excellent_migrations, check_down: true

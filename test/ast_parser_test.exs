@@ -722,6 +722,65 @@ defmodule ExcellentMigrations.AstParserTest do
              AstParser.parse(ast)
   end
 
+  describe "safe SQL" do
+    @safe_sql [
+      ~S|"ALTER TABLE recipes VALIDATE CONSTRAINT positive_size"|,
+      ~S|"alter table if exists only public.recipes validate constraint positive_size;"|,
+      ~S|"ALTER TABLE \"#{prefix()}\".recipes VALIDATE CONSTRAINT \"#{name}\""|,
+      ~S|"ALTER TABLE a VALIDATE CONSTRAINT b; ALTER TABLE a VALIDATE CONSTRAINT c"|,
+      ~s|"""\n  ALTER TABLE recipes\n  VALIDATE CONSTRAINT positive_size\n"""|,
+      ~S|"SET LOCAL lock_timeout TO '5s'"|,
+      ~S|"SET lock_timeout = #{timeout}"|,
+      ~S|"set session statement_timeout = 0"|,
+      ~S|"SET LOCAL TIME ZONE 'UTC'"|,
+      ~S|"SET maintenance_work_mem TO '1GB'"|,
+      ~S|"RESET lock_timeout"|,
+      ~S|"COMMENT ON TABLE recipes IS 'DROP TABLE recipes; it''s only a text'"|,
+      ~S|"CREATE EXTENSION IF NOT EXISTS citext"|,
+      ~S|~s(CREATE EXTENSION "uuid-ossp" WITH SCHEMA public)|,
+      ~S|"CREATE SCHEMA IF NOT EXISTS archive"|,
+      ~S|"CREATE TYPE mood AS ENUM ('good', 'bad')"|,
+      ~S|"SELECT 1"|,
+      ~S|""|
+    ]
+
+    test "is not detected" do
+      for sql <- @safe_sql,
+          code <- ["execute #{sql}", "execute #{sql}, #{sql}", "repo().query!(#{sql})"] do
+        assert [] == code |> string_to_ast() |> AstParser.parse(), code
+      end
+    end
+
+    test "is detected together with other SQL" do
+      for sql <- @safe_sql,
+          code <- [~s|execute #{sql} <> "; DROP TABLE recipes"|, "execute #{sql}, sql"] do
+        assert [raw_sql_executed: 1] == code |> string_to_ast() |> AstParser.parse(), code
+      end
+    end
+
+    test "does not include similar SQL that may be dangerous" do
+      for sql <- [
+            ~S|"ALTER TABLE recipes ADD CONSTRAINT a CHECK (b > 0) NOT VALID, VALIDATE CONSTRAINT a"|,
+            ~S|"ALTER TABLE recipes VALIDATE CONSTRAINT a, DROP COLUMN b"|,
+            ~S|"ALTER TABLE recipes #{action}"|,
+            ~S|"SET LOCAL session_replication_role = replica"|,
+            ~S|"SET SESSION lock_wait_timeout = 5, foreign_key_checks = 0"|,
+            ~S|"SET ROLE admin"|,
+            ~S|"DROP EXTENSION citext"|,
+            ~S|"DROP TYPE mood"|,
+            ~S|"ALTER TYPE mood ADD VALUE 'ok'"|,
+            ~S|"CREATE TABLE recipes (id int)"|,
+            ~S|"CREATE EXTENSION citext -- comment"|,
+            ~S|"DO $$ BEGIN CREATE TYPE mood AS ENUM ('good'); END $$"|,
+            ~S|sql|,
+            ~S|"#{sql}"|
+          ] do
+        assert [raw_sql_executed: 1] == "execute #{sql}" |> string_to_ast() |> AstParser.parse(),
+               sql
+      end
+    end
+  end
+
   describe "raw queries" do
     test "are detected in repo and in the SQL adapter" do
       for query <- [

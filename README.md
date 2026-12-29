@@ -121,7 +121,7 @@ Potentially dangerous operations:
 - [Renaming a table](#renaming-a-table)
 - [Setting NOT NULL on an existing column](#setting-not-null-on-an-existing-column)
 
-Postgres-specific checks:
+Postgres-specific checks, turned off if you use [MySQL or MariaDB](#database):
 
 - [Adding a json column](#adding-a-json-column)
 - [Adding an index concurrently without disabling lock or transaction](#adding-an-index-concurrently-without-disabling-lock-or-transaction)
@@ -190,13 +190,9 @@ end
 
 Adding a column with a default value to an existing table may cause the table to be rewritten. During this time, reads and writes are blocked in Postgres, and writes are blocked in MySQL and MariaDB.
 
+This is safe in Postgres 11+, MySQL 8.0.12+ and MariaDB 10.3.2+, so it's reported only if an older version is [configured](#database). The exceptions are [volatile defaults](#column-with-volatile-default) and maps in MySQL, e.g. `default: %{}`.
+
 **BAD ❌**
-
-Note: This becomes safe in:
-
-- Postgres 11+
-- MySQL 8.0.12+
-- MariaDB 10.3.2+
 
 ```elixir
 def change do
@@ -941,11 +937,11 @@ There are two config comments available:
 Ignoring checks for given line:
 
 ```elixir
-defmodule Cookbook.AddTypeToRecipesWithDefault do
+defmodule Cookbook.RemoveTypeFromRecipes do
   def change do
     alter table(:recipes) do
-      # excellent_migrations:safety-assured-for-next-line column_added_with_default
-      add(:type, :string, default: "dessert")
+      # excellent_migrations:safety-assured-for-next-line column_removed
+      remove(:type, :string)
     end
   end
 end
@@ -957,12 +953,12 @@ line with the dangerous call.
 Ignoring checks for the whole file:
 
 ```elixir
-defmodule Cookbook.AddTypeToRecipesWithDefault do
-  # excellent_migrations:safety-assured-for-this-file column_added_with_default
+defmodule Cookbook.RemoveTypeFromRecipes do
+  # excellent_migrations:safety-assured-for-this-file column_removed
 
   def change do
     alter table(:recipes) do
-      add(:type, :string, default: "dessert")
+      remove(:type, :string)
     end
   end
 end
@@ -1018,27 +1014,30 @@ Rolling back is usually destructive, so function `down` is not checked by defaul
 config :excellent_migrations, check_down: true
 ```
 
-## Database version
+## Database
 
-Configure the database and its version to ignore operations that are safe on that version:
+Some operations are dangerous only in some databases or in their old versions. Excellent Migrations detects your database from the installed driver (`postgrex` or `myxql`) and assumes that its version is not older than:
+
+- Postgres 11
+- MySQL 8.0.12
+- MariaDB 10.3.2
+
+Set the database in config if:
+
+- you use an older version
+- you use MariaDB, because it has the same driver as MySQL
+- you have both drivers installed. Without config everything that is dangerous in any database is reported then
 
 ```elixir
-config :excellent_migrations,
-  database: [engine: :postgres, version: "11"]
+config :excellent_migrations, database: [engine: :postgres, version: "10"]
 ```
 
-The version can contain a major version (`"11"`), major and minor versions (`"8.0"`), or a full
-version (`"8.0.12"`). When minor or patch versions are omitted, Excellent Migrations assumes the
-newest version within the configured major or major and minor version. You can also paste the version
-reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres.
-Supported engines are `:postgres`, `:mysql`, and `:mariadb`.
+Supported engines are `:postgres`, `:mysql`, and `:mariadb`. Both options can be skipped. The version can be e.g. `"11"`, `"8.0.12"` or the one reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres. If its minor or patch part is omitted, the newest one is assumed.
 
-Currently, this configuration applies to adding a column with a non-volatile default. This is safe
-in Postgres 11+, MySQL 8.0.12+, and MariaDB 10.3.2+. Without this configuration, Excellent
-Migrations keeps reporting the operation as potentially dangerous. Defaults that can't be read from
-the code, e.g. `default: @default`, are always reported, because they may be volatile. In MySQL also
-maps and expressions in parentheses, e.g. `default: %{}`, are reported, because MySQL copies the
-table for them.
+It affects these checks:
+
+- `column_added_with_default` is reported for older versions. In newer ones it's reported only for defaults that can't be read from the code, e.g. `default: @default`, because they may be volatile, and in MySQL also for maps and expressions in parentheses, e.g. `default: %{}`, because MySQL copies the table for them.
+- [Postgres-specific checks](#checks) are not reported in MySQL and MariaDB. The only exception is an index on an expression in MySQL, e.g. `index("recipes", ["(lower(name))"])`, because adding it blocks writes.
 
 ## Migrations folders
 

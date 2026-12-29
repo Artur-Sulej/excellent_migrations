@@ -889,7 +889,7 @@ defmodule ExcellentMigrations.AstParserTest do
     """
     |> string_to_ast()
     |> AstParser.parse()
-    |> DatabaseConfig.reject_safe_operations(nil)
+    |> DatabaseConfig.reject_safe_operations(engine: :postgres, version: 10)
   end
 
   defp safety_assured_ast do

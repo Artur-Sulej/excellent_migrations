@@ -5,6 +5,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   # Hides warnings about deprecated @safety_assured
   @moduletag :capture_log
 
+  # A constant default is not safe there
+  @old_database [database: [engine: :postgres, version: "10"]]
+
   test "detects dangers in AST" do
     {ast, source_code} = get_ast_and_source("20191026103002_execute_raw_sql.exs")
 
@@ -102,14 +105,16 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   end
 
   test "reads literal options concatenated with other ones" do
+    source_code = """
+    alter table(:recipes) do
+      add :a, :text, [default: "x", null: false] ++ opts
+      add :b, :text, @opts ++ [default: "x"]
+      add :c, :text, opts1 ++ opts2
+    end
+    """
+
     assert [column_added_with_default: 2, column_added_with_default: 3] ==
-             detect_dangers("""
-             alter table(:recipes) do
-               add :a, :text, [default: "x", null: false] ++ opts
-               add :b, :text, @opts ++ [default: "x"]
-               add :c, :text, opts1 ++ opts2
-             end
-             """)
+             detect_dangers(source_code, @old_database)
   end
 
   test "detects dangers in any kind of code" do
@@ -145,7 +150,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
         code <- codes,
         function <- ["def up", "def change", "defp helper"] do
       source_code = "#{function} do\n#{String.replace(code, "CODE", danger)}\nend"
-      assert [type] == source_code |> detect_dangers() |> Keyword.keys(), source_code
+      assert [type] == source_code |> detect_dangers(@old_database) |> Keyword.keys(), source_code
     end
   end
 
@@ -205,7 +210,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "[null: false] ++ [{:default, 1} | opts]"
         ] do
       source_code = "alter table(:recipes) do\n  add :size, :integer, #{options}\nend"
-      assert [column_added_with_default: 2] == detect_dangers(source_code), options
+      assert [column_added_with_default: 2] == detect_dangers(source_code, @old_database), options
     end
 
     assert [] ==
@@ -236,6 +241,25 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
       assert [column_added_with_default: 2] == detect_dangers(source_code, config), default
     end
+  end
+
+  test "detects only indexes on expressions in MySQL" do
+    source_code = """
+    create index(:recipes, [:name])
+    create unique_index(:recipes, ["name(10)", "size DESC"])
+    create index(:recipes, ["(lower(name))"])
+    create unique_index(:recipes, [:size, desc: "(lower(name))"])
+    drop index(:recipes, :size)
+    create index(:recipes, [:size], concurrently: true)
+    """
+
+    detect = &(source_code |> detect_dangers(database: [engine: &1]) |> Keyword.values())
+    assert [3, 4] == detect.(:mysql)
+    assert [] == detect.(:mariadb)
+    assert [1, 2, 3, 4, 5, 6, 6] == detect.(:postgres)
+
+    assert [index_not_concurrently: 3, index_not_concurrently: 4] ==
+             detect_dangers(source_code, database: [engine: :mysql])
   end
 
   test "treats expressions in parentheses as unsafe defaults in MySQL" do
@@ -291,7 +315,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
            ] == detect_dangers(source_code, database: [engine: :postgres, version: "16"])
 
     assert [4, 5, 6, 7, 8, 9, 10, 11, 12] ==
-             source_code |> detect_dangers() |> Keyword.get_values(:column_added_with_default)
+             source_code
+             |> detect_dangers(@old_database)
+             |> Keyword.get_values(:column_added_with_default)
   end
 
   test "skips adding a column with a default when safe for the database version" do
@@ -547,11 +573,14 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       end
 
       assert [column_added_with_default: 3] ==
-               detect_dangers("""
-               # excellent_migrations:safety-assured-for-next-line column_added_with_default
-               sizes()
-               |> then(fn _ -> alter(table(:recipes), do: add(:size, :integer, default: 1)) end)
-               """)
+               detect_dangers(
+                 """
+                 # excellent_migrations:safety-assured-for-next-line column_added_with_default
+                 sizes()
+                 |> then(fn _ -> alter(table(:recipes), do: add(:size, :integer, default: 1)) end)
+                 """,
+                 @old_database
+               )
     end
 
     test "leaves dangers of other types, from other pipelines and from nested code" do

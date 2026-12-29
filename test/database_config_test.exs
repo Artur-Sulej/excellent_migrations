@@ -5,8 +5,50 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
   @dangers [column_added_with_default: 2, raw_sql_executed: 3]
   @dangers_when_safe [raw_sql_executed: 3]
 
-  test "leaves all dangers when database is not configured" do
-    assert @dangers == DatabaseConfig.reject_safe_operations(@dangers, nil)
+  @postgres_specific [
+    index_not_concurrently: 1,
+    index_concurrently_without_disable_ddl_transaction: 2,
+    index_concurrently_without_disable_migration_lock: 2,
+    json_column_added: 3
+  ]
+
+  @expression_default [column_added_with_expression_default: 4]
+  @unknown_default [column_added_with_unknown_default: 5]
+
+  test "treats a constant default as safe unless an old version is configured" do
+    for config <- [nil, [], [engine: :postgres], [engine: :mysql], [engine: :mariadb]] do
+      assert @dangers_when_safe == DatabaseConfig.reject_safe_operations(@dangers, config)
+    end
+
+    assert @dangers == reject_safe_operations(:postgres, 10)
+  end
+
+  test "detects engine from the installed driver" do
+    all = @postgres_specific ++ @expression_default ++ @unknown_default
+    expected = &(&1 ++ [column_added_with_default: 4, column_added_with_default: 5])
+
+    # Unknown engine: reports everything that is dangerous in any of them
+    assert expected.(@postgres_specific) == reject_with_drivers(all, nil, [])
+    assert expected.(@postgres_specific) == reject_with_drivers(all, nil, [Postgrex, MyXQL])
+
+    assert @postgres_specific ++ [column_added_with_default: 5] ==
+             reject_with_drivers(all, nil, [Postgrex])
+
+    assert expected.([]) == reject_with_drivers(all, nil, [MyXQL])
+  end
+
+  test "uses engine from config instead of the installed driver" do
+    for drivers <- [[], [Postgrex], [MyXQL], [Postgrex, MyXQL]] do
+      dangers = @postgres_specific ++ @expression_default
+      assert [] == reject_with_drivers(dangers, [engine: :mariadb], drivers)
+      assert @postgres_specific == reject_with_drivers(dangers, [engine: :postgres], drivers)
+    end
+  end
+
+  test "uses the installed driver if only a version is configured" do
+    assert @dangers == reject_with_drivers(@dangers, [version: "10"], [Postgrex])
+    assert @dangers_when_safe == reject_with_drivers(@dangers, [version: "16"], [Postgrex])
+    assert @dangers == reject_with_drivers(@dangers, [version: "5.7"], [MyXQL])
   end
 
   test "accepts versions as reported by databases" do
@@ -38,7 +80,7 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
           [engine: :postgres, version: "100023"],
           [engine: :postgres, version: 100_023],
           [engine: :postgres, version: 10.3],
-          [engine: :postgres],
+          [engine: :postgres, versoin: "16"],
           [version: "16"],
           :postgres
         ] do
@@ -46,6 +88,10 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
         DatabaseConfig.reject_safe_operations([], database)
       end
     end
+  end
+
+  defp reject_with_drivers(dangers, config, drivers) do
+    DatabaseConfig.reject_safe_operations(dangers, config, &(&1 in drivers))
   end
 
   defp reject_safe_operations(engine, version) do

@@ -55,16 +55,6 @@ defmodule ExcellentMigrations.RunnerTest do
                },
                %{
                  line: 4,
-                 path: "test/example_migrations/20191026103007_add_column_with_default_value.exs",
-                 type: :column_added_with_default
-               },
-               %{
-                 line: 5,
-                 path: "test/example_migrations/20191026103007_add_column_with_default_value.exs",
-                 type: :column_added_with_default
-               },
-               %{
-                 line: 4,
                  path: "test/example_migrations/20191026103008_change_column_type.exs",
                  type: :column_type_changed
                },

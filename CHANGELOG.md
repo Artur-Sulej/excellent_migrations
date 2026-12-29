@@ -10,6 +10,11 @@ Results of checks don't change in this version, only messages.
 - Mix tasks explain each type of danger once and list below it all places where it was found
 - Messages in Credo have a link to README too
 
+### Fixed
+- Advice in README about removing a `NOT NULL` column and about setting `NOT NULL`. Following it literally
+  could make saving rows fail
+- README has an example of a backfill that can be run again after an error
+
 ## [0.2.0] - 2026-12-29
 This version finds dangers that were missed before, so migrations that passed the check may now be
 reported. Set `start_after` to skip the old ones.

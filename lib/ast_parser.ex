@@ -30,6 +30,8 @@ defmodule ExcellentMigrations.AstParser do
 
   @not_volatile_sql @stable_sql_functions ++ @sql_types
 
+  @struct_modules [:Date, :DateTime, :Decimal, :NaiveDateTime, :Time]
+
   @repo_insert_operations [:insert, :insert!, :insert_all, :insert_or_update, :insert_or_update!]
   @repo_update_operations [:update, :update!, :update_all]
   @repo_delete_operations [:delete, :delete!, :delete_all]
@@ -145,6 +147,10 @@ defmodule ExcellentMigrations.AstParser do
     [{:raw_sql_executed, Keyword.get(location, :line)}]
   end
 
+  defp detect_raw_sql({:&, _, [{:/, _, [{:execute_file, location, _}, _arity]}]}) do
+    [{:raw_sql_executed, Keyword.get(location, :line)}]
+  end
+
   defp detect_raw_sql({:execute, location, _}) do
     [{:raw_sql_executed, Keyword.get(location, :line)}]
   end
@@ -225,6 +231,14 @@ defmodule ExcellentMigrations.AstParser do
     sql_without_strings = String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
 
     cond do
+      # `time with time zone` in another time zone is the only volatile variant of a stable function
+      Regex.match?(
+        ~r/\b(timetz|current_time|time(\s*\(\d+\))?\s+with\s+time\s+zone)\b/i,
+        sql_without_strings
+      ) and
+          Regex.match?(~r/\btimezone\s*\(|\bat\s+time\s+zone\b/i, sql_without_strings) ->
+        true
+
       not String.contains?(sql, "(") ->
         false
 
@@ -394,8 +408,15 @@ defmodule ExcellentMigrations.AstParser do
 
   # Some defaults are not safe in all newer databases, so they are marked for `DatabaseConfig`:
   # - one that can't be read from AST, e.g. a module attribute, may be a volatile fragment
-  # - for an expression in parentheses MySQL copies the table. Ecto uses it for maps too.
+  # - for an expression in parentheses MySQL copies the table. Ecto uses it for maps and structs too.
   defp default_danger_type({:%{}, _, _}), do: :column_added_with_expression_default
+
+  defp default_danger_type({{:., _, [{:__aliases__, _, [module]}, _function]}, _, _})
+       when module in @struct_modules,
+       do: :column_added_with_expression_default
+
+  defp default_danger_type({sigil, _, _}) when sigil in [:sigil_D, :sigil_N, :sigil_T, :sigil_U],
+    do: :column_added_with_expression_default
 
   defp default_danger_type(default) do
     case read_fragment(default) do
@@ -421,7 +442,7 @@ defmodule ExcellentMigrations.AstParser do
 
   # They return values, not fragments
   defp literal?({{:., _, [{:__aliases__, _, [module]}, _function]}, _, _})
-       when module in [:Date, :DateTime, :Decimal, :NaiveDateTime, :Time],
+       when module in @struct_modules,
        do: true
 
   defp literal?({name, _, [{:<<>>, _, _}, modifiers]}) when is_atom(name) and is_list(modifiers),

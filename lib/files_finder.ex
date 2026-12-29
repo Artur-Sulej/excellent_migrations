@@ -114,11 +114,13 @@ defmodule ExcellentMigrations.FilesFinder do
     end
   end
 
-  # E.g. `[z-a]` is not a valid set of characters
+  # E.g. `[z-a]` is not a valid set of characters and `{a,b` has no closing brace
   defp validate!(folder) do
+    unclosed_brace? = folder |> String.replace(~r/\[[^\]]*\]/, "") |> String.contains?("{")
+
     case Regex.compile(wildcard_to_regex(folder), "u") do
-      {:ok, _regex} -> folder
-      {:error, _reason} -> raise ArgumentError, error_message(folder)
+      {:ok, _regex} when not unclosed_brace? -> folder
+      _ -> raise ArgumentError, error_message(folder)
     end
   end
 

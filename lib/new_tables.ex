@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.NewTables do
   @moduledoc false
+  alias ExcellentMigrations.Options
 
   # Tables created in a function have no records and nobody uses them yet, so e.g. adding an index
   # to them is safe. The code must be sure that the table is new, so only `create table` directly in
@@ -24,7 +25,11 @@ defmodule ExcellentMigrations.NewTables do
   defp find_renamed(function_body) do
     {_ast, renamed} =
       Macro.prewalk(function_body, [], fn
-        {:rename, _, [{:index, _, _}, _]} = code_part, acc ->
+        {:rename, _, [{index, _, _}, _]} = code_part, acc when index in [:index, :unique_index] ->
+          {code_part, acc}
+
+        # A new name of a table is not a string, so it's an index from a variable
+        {:rename, _, [_index, [to: new_name]]} = code_part, acc when is_binary(new_name) ->
           {code_part, acc}
 
         {:rename, _, [_table, [to: new_table]]} = code_part, acc ->
@@ -52,8 +57,9 @@ defmodule ExcellentMigrations.NewTables do
   defp read_prefix([]), do: {:ok, nil}
 
   defp read_prefix([options]) when is_list(options) do
-    case Keyword.get(options, :prefix) do
-      nil -> {:ok, nil}
+    case Keyword.get(Options.read(options), :prefix) do
+      # The rest of `[{:primary_key, false} | opts]` can't be read, so there may be a prefix
+      nil -> if List.keymember?(options, :|, 0), do: :error, else: {:ok, nil}
       prefix -> read(prefix)
     end
   end

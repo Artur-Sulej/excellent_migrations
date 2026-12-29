@@ -171,6 +171,16 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              detect_dangers("create index(:dumplings, [:dough], concurrently: false)")
   end
 
+  test "detects all concurrent operations without disabling lock and transaction" do
+    for function <- ~w(create create_if_not_exists drop drop_if_exists),
+        index <- ~w(index unique_index) do
+      assert [
+               index_concurrently_without_disable_migration_lock: 1,
+               index_concurrently_without_disable_ddl_transaction: 1
+             ] == detect_dangers("#{function} #{index}(:dumplings, [:dough], concurrently: true)")
+    end
+  end
+
   test "ignores option concurrently of other functions" do
     assert [] ==
              detect_dangers("""
@@ -288,6 +298,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           ~S|[:size, "(#{sql})"]|,
           ~S|["(" <> sql]|,
           "[~s|(lower(name))|]",
+          "[~S|(lower(name))|]",
+          "~W[(id+1)]",
           "~w[(id+1)]",
           "~w[name (id+1)]",
           "@columns",
@@ -303,6 +315,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "[:size] ++ [:name]",
           "~w(name size)a",
           "~w(name size)",
+          "~W(name size)a",
+          "[~s(name), ~S(size)]",
           ~S|["name #{direction}"]|,
           "[desc: :name]",
           ":name",
@@ -324,6 +338,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "%{}",
           ~S|%{"a" => 1}|,
           "~D[2026-01-01]",
+          "~T[10:00:00]",
+          "~N[2026-01-01 10:00:00]",
+          "~U[2026-01-01 10:00:00Z]",
           "DateTime.utc_now()",
           ~s|Decimal.new("0")|,
           ~s|fragment("('[]')")|,
@@ -524,6 +541,19 @@ defmodule ExcellentMigrations.DangersDetectorTest do
 
       assert [index_dropped: 2, index_dropped: 3] ==
                detect_dangers(source_code, enable_checks: [:index_dropped])
+    end
+
+    test "detect irreversible migrations" do
+      source_code = """
+      def change do
+        drop constraint(:dumplings, :size_positive)
+      end
+      """
+
+      assert [] == detect_dangers(source_code)
+
+      assert [migration_not_reversible: 2] ==
+               detect_dangers(source_code, enable_checks: [:migration_not_reversible])
     end
 
     test "can be repeated" do

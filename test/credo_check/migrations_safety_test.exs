@@ -16,6 +16,21 @@ defmodule ExcellentMigrations.CredoCheck.MigrationsSafetyTest do
     |> assert_issue()
   end
 
+  test "it should use config of the library" do
+    on_exit(fn -> Application.delete_env(:excellent_migrations, :skip_checks) end)
+    on_exit(fn -> Application.delete_env(:excellent_migrations, :migrations_paths) end)
+    path = "test/example_migrations/20191026103002_execute_raw_sql.exs"
+
+    Application.put_env(:excellent_migrations, :migrations_paths, ["priv/repo/migrations"])
+    path |> run_check() |> refute_issues()
+
+    Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
+    path |> run_check() |> assert_issue()
+
+    Application.put_env(:excellent_migrations, :skip_checks, [:raw_sql_executed])
+    path |> run_check() |> refute_issues()
+  end
+
   test "it should NOT check files from other folders" do
     source_code = File.read!("test/example_migrations/20191026103002_execute_raw_sql.exs")
 

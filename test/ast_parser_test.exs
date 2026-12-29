@@ -126,6 +126,14 @@ defmodule ExcellentMigrations.AstParserTest do
            ] == AstParser.parse(ast)
   end
 
+  test "detects all functions that change indexes not concurrently" do
+    for function <- ~w(create create_if_not_exists drop drop_if_exists),
+        index <- ~w(index unique_index) do
+      ast = string_to_ast("#{function} #{index}(:recipes, [:cuisine])")
+      assert {:index_not_concurrently, 1} in AstParser.parse(ast), "#{function} #{index}"
+    end
+  end
+
   test "detects index dropped not concurrently with a mode" do
     ast1 = string_to_ast("drop index(:recipes, [:cuisine]), mode: :cascade")
     ast2 = string_to_ast("drop index(:recipes, [:cuisine], concurrently: true), mode: :cascade")
@@ -466,6 +474,33 @@ defmodule ExcellentMigrations.AstParserTest do
     end
   end
 
+  # The same functions are not volatile in `pg_proc` of Postgres 11-18
+  @stable_defaults """
+    abs(-1); age(now()); btrim('a'); cast('1' as int); ceil(1.5); ceiling(1.5); coalesce(null, 1);
+    concat('a', 'b'); concat_ws(',', 'a'); current_time(0); current_timestamp(0); date('2026-01-01');
+    date_part('day', now()); date_trunc('day', now()); decode('a', 'hex'); encode('a', 'hex');
+    extract(epoch from now()); floor(1.5); format('a'); greatest(1, 2); initcap('a'); json_array();
+    json_build_array(1); json_build_object('a', 1); json_object(); jsonb_build_array(1);
+    jsonb_build_object('a', 1); least(1, 2); left('a', 1); length('a'); localtime(0);
+    localtimestamp(0); lower('A'); lpad('a', 2); make_date(2026, 1, 1); make_interval(1); md5('a');
+    now(); nullif(1, 2); repeat('a', 2); replace('a', 'b', 'c'); reverse('a'); right('a', 1);
+    round(1.5); rpad('a', 2); sha256('a'); statement_timestamp(); string_to_array('a', ',');
+    substring('a', 1); timezone('utc', now()); to_char(now(), 'YYYY'); to_date('2026', 'YYYY');
+    to_json(1); to_jsonb(1); to_timestamp(0); transaction_timestamp(); trim('a'); trunc(1.5);
+    upper('a'); '1'::bit(3); 'a'::char(3); 'a'::character(3); '1'::decimal(3, 1); '1'::float(3);
+    '1'::interval(3); '1'::numeric(3, 1); '1'::time(3); '1'::timestamp(3); '1'::timestamptz(3);
+    '1'::timetz(3); '1'::varbit(3); 'a'::varchar(3); 'a'::character varying(3)
+  """
+
+  test "does not detect volatile default in any of known stable functions and types" do
+    defaults = String.split(@stable_defaults, ~r/;\s+/)
+    assert length(defaults) == 73
+
+    for sql <- defaults do
+      assert [column_added_with_default: 2] == parse_column_with_default(inspect(sql)), sql
+    end
+  end
+
   test "detects volatile default given as a tuple" do
     ast =
       string_to_ast("""
@@ -488,6 +523,8 @@ defmodule ExcellentMigrations.AstParserTest do
         add_if_not_exists :number3, :smallserial
         add :number4, :integer
         add :number5, :serial8
+        add :number6, :serial4
+        add :number7, :serial2
       end
       """)
 
@@ -502,7 +539,9 @@ defmodule ExcellentMigrations.AstParserTest do
              column_volatile_default: 2,
              column_volatile_default: 3,
              column_volatile_default: 4,
-             column_volatile_default: 6
+             column_volatile_default: 6,
+             column_volatile_default: 7,
+             column_volatile_default: 8
            ] == AstParser.parse(ast)
 
     assert [] == AstParser.parse(ast_create_empty_table)
@@ -529,6 +568,7 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|~s(random(\))|,
           ~S|"#{function}()"|,
           ~S|~s(#{sql})|,
+          ~S|~S(random(\))|,
           ~S|sql|
         ] do
       assert [column_added_with_default: 2, column_volatile_default: 2] ==
@@ -620,6 +660,18 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [raw_sql_executed: 1] == AstParser.parse(ast)
     ast = string_to_ast("Enum.each(files, &execute_file()/1)")
     assert [raw_sql_executed: 1] == AstParser.parse(ast)
+  end
+
+  test "detects all operations that modify records" do
+    for {type, operations} <- [
+          operation_insert: ~w(insert insert! insert_all insert_or_update insert_or_update!),
+          operation_update: ~w(update update! update_all),
+          operation_delete: ~w(delete delete! delete_all)
+        ],
+        operation <- operations do
+      ast = string_to_ast("Cookbook.Repo.#{operation}(recipe)")
+      assert [{type, 1}] == AstParser.parse(ast), operation
+    end
   end
 
   test "detects records modified with function repo" do
@@ -771,6 +823,7 @@ defmodule ExcellentMigrations.AstParserTest do
         rename index(:ingredients, [:name]), to: "ingredients_name"
         rename unique_index(:ingredients, [:name]), to: "ingredients_unique_name"
         rename ingredients_index, to: "ingredients_other_name"
+        rename index(:ingredients, [:size]), to: :ingredients_size
         create index(:recipes, [:name])
         """)
 

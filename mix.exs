@@ -19,6 +19,7 @@ defmodule ExcellentMigrations.MixProject do
   defp package do
     [
       description: "An analysis tool for checking safety of database migrations.",
+      files: ~w(lib .formatter.exs mix.exs CHANGELOG.md LICENSE.md README.md usage-rules.md),
       maintainers: ["Artur Sulej"],
       licenses: ["MIT"],
       links: %{

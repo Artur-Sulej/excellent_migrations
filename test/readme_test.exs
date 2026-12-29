@@ -37,6 +37,15 @@ defmodule ExcellentMigrations.ReadmeTest do
     end
   end
 
+  test "examples in usage-rules.md are safe and are shipped in the package" do
+    rules = File.read!("usage-rules.md")
+    examples = Regex.scan(~r/```elixir\n(.*?)```/s, rules, capture: :all_but_first)
+    assert length(examples) == 2
+    for [code] <- examples, do: assert([] == detect_dangers(code, @new_database), code)
+
+    assert "usage-rules.md" in Mix.Project.config()[:package][:files]
+  end
+
   # Returns anchors of sections and Elixir code from their parts that start with the header
   defp examples(header) do
     [_, checks] = "README.md" |> File.read!() |> String.split("\n## Checks\n")

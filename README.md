@@ -129,6 +129,17 @@ All migrations are analyzed, also the ones that were already run, so in an exist
 [`start_after`](#existing-migrations) first. Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of
 them, only this folder is analyzed. Other options, e.g. `--repo`, don't change what is analyzed.
 
+### AI tools
+
+The package has a file with rules for AI tools, `deps/excellent_migrations/usage-rules.md`. They tell how to write safe migrations and not to hide warnings without a reason. To add them to your `AGENTS.md`, use [usage_rules](https://hex.pm/packages/usage_rules):
+
+```elixir
+# In `project` in mix.exs
+usage_rules: [file: "AGENTS.md", usage_rules: [:excellent_migrations]]
+```
+
+Then run `mix usage_rules.sync`. Or put a link to this file in `AGENTS.md` yourself.
+
 ### Code
 
 You can also use it in code. To do so, you need to get source code and AST of your migration file,

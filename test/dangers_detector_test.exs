@@ -264,6 +264,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "Helper.default()",
           ~S|Helper.default("#{name}", [])|,
           "60 * @minutes",
+          ~S|[%{"a" => value}]|,
           "value"
         ] do
       source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
@@ -302,6 +303,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "~W[(id+1)]",
           "~w[(id+1)]",
           "~w[name (id+1)]",
+          ~S|~w[#{columns}]|,
           "@columns",
           "[column]",
           "[:size | columns]",

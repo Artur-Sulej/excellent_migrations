@@ -79,6 +79,13 @@ defmodule ExcellentMigrations.DangerExplanations do
       fix: @default_fix,
       section: "column-with-volatile-default"
     },
+    config_comment_unused: %{
+      why:
+        "The comment has a type that hides nothing here, because the operation is not reported " <>
+          "anymore. It could hide a real danger if the migration is changed.",
+      fix: "Remove the comment. If it has many types, remove only the unnecessary ones.",
+      section: "unused-config-comment"
+    },
     constraint_validated_in_same_migration: %{
       why:
         "A change earlier in this migration, e.g. adding a column or a constraint, locks its table until " <>

@@ -30,7 +30,8 @@ defmodule ExcellentMigrations.DangersFilterTest do
 
   describe "safety assured via config comment" do
     test "skips danger with safety assured for whole file" do
-      assert [] == DangersFilter.filter_dangers([column_renamed: 8], [column_renamed: :all], [])
+      assert [] ==
+               DangersFilter.filter_dangers([column_renamed: 8], [column_renamed: {:all, 1}], [])
     end
 
     test "skips danger with safety assured for next line" do
@@ -42,6 +43,24 @@ defmodule ExcellentMigrations.DangersFilterTest do
                DangersFilter.filter_dangers(
                  [column_type_changed: 8, not_null_added: 8],
                  [column_type_changed: 7, not_null_added: 6],
+                 []
+               )
+    end
+
+    test "comments one below another apply to the line below all of them" do
+      safety_assured = [column_renamed: 5, raw_sql_executed: 6, nil: 7, table_dropped: 7]
+
+      assert [column_renamed: 6, raw_sql_executed: 7, table_dropped: 9] ==
+               DangersFilter.filter_dangers(
+                 [
+                   column_renamed: 6,
+                   raw_sql_executed: 7,
+                   column_renamed: 8,
+                   raw_sql_executed: 8,
+                   table_dropped: 8,
+                   table_dropped: 9
+                 ],
+                 safety_assured,
                  []
                )
     end

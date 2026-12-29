@@ -2,7 +2,14 @@ defmodule ExcellentMigrations.ReadmeTest do
   use ExUnit.Case, async: true
   alias ExcellentMigrations.{DangerExplanations, DangersDetector}
 
-  @config [enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]]
+  @config [
+    enable_checks: [
+      :config_comment_unused,
+      :index_dropped,
+      :migration_not_reversible,
+      :string_column_added
+    ]
+  ]
   @old_database [engine: :postgres, version: 10]
   @new_database [engine: :postgres, version: 18]
 

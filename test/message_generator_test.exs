@@ -128,7 +128,7 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
   end
 
   test "each danger has a reason, a fix and a link to an existing README section" do
-    assert length(danger_types()) == 25
+    assert length(danger_types()) == 26
 
     for type <- danger_types() do
       %{why: why, fix: fix, section: section} = DangerExplanations.fetch!(type)

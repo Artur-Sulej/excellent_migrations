@@ -202,6 +202,7 @@ Best practices:
 - [Adding a `string` column](#adding-a-string-column)
 - [Dropping an index](#dropping-an-index)
 - [Irreversible migration](#irreversible-migration)
+- [Unused config comment](#unused-config-comment)
 
 You can also [disable specific checks](#disable-checks) and list [small tables](#small-tables), for which most of these operations are safe.
 
@@ -1152,6 +1153,37 @@ end
 
 ---
 
+### Unused config comment
+
+This check is [optional](#optional-checks).
+
+A [config comment](#assuring-safety) may be not needed anymore, because the migration was changed, or a newer version of Excellent Migrations knows that the operation is safe. Such a comment could hide a real danger later.
+
+**BAD ❌**
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+  create index("recipes", [:slug], concurrently: true)
+end
+```
+
+**GOOD ✅**
+
+```elixir
+@disable_ddl_transaction true
+@disable_migration_lock true
+
+def change do
+  create index("recipes", [:slug], concurrently: true)
+end
+```
+
+---
+
 ## Assuring safety
 
 To mark an operation in a migration as safe use config comment. It will be ignored during analysis.
@@ -1202,6 +1234,7 @@ Possible operation types are:
 * `column_renamed`
 * `column_type_changed`
 * `column_volatile_default`
+* `config_comment_unused`
 * `constraint_validated_in_same_migration`
 * `generated_column_added`
 * `index_concurrently_without_disable_ddl_transaction`
@@ -1234,7 +1267,7 @@ config :excellent_migrations, skip_checks: [:raw_sql_executed, :not_null_added]
 Some checks are a matter of preference, so they are turned off by default. Turn them on with:
 
 ```elixir
-config :excellent_migrations, enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]
+config :excellent_migrations, enable_checks: [:config_comment_unused, :index_dropped, :migration_not_reversible, :string_column_added]
 ```
 
 ## Small tables

@@ -7,7 +7,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
     source_code =
       File.read!("test/example_migrations/20191026103009_safety_assured_with_config_comments.exs")
 
-    assert [raw_sql_executed: :all] == ConfigCommentsParser.parse(source_code)
+    assert [raw_sql_executed: {:all, 3}] == ConfigCommentsParser.parse(source_code)
   end
 
   test "finds lines with config comment disable-for-next-line" do
@@ -44,7 +44,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
 
     output =
       capture_io(:stderr, fn ->
-        assert {:raw_sql_executed, :all} in ConfigCommentsParser.parse(source_code)
+        assert {:raw_sql_executed, {:all, 1}} in ConfigCommentsParser.parse(source_code)
       end)
 
     assert output =~ "in line 1: #{link}\n"
@@ -91,7 +91,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
 
       output =
         capture_io(:stderr, fn ->
-          assert [{type, :all}, {type, :all}] == ConfigCommentsParser.parse(source_code)
+          assert [{type, {:all, 1}}, {type, {:all, 1}}] == ConfigCommentsParser.parse(source_code)
         end)
 
       assert output == ""
@@ -109,7 +109,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
     source_code =
       ~s|execute("X") # excellent_migrations:safety-assured-for-this-file raw_sql_executed|
 
-    assert [raw_sql_executed: :all] == ConfigCommentsParser.parse(source_code)
+    assert [raw_sql_executed: {:all, 1}] == ConfigCommentsParser.parse(source_code)
   end
 
   test "works for types separated with commas, many spaces and tabs" do

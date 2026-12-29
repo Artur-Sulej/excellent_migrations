@@ -17,8 +17,8 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
     end)
   end
 
-  defp get_safety_assured("safety-assured-for-this-file" <> types, _line, place) do
-    for type <- read_types(types, place), do: {type, :all}
+  defp get_safety_assured("safety-assured-for-this-file" <> types, line, place) do
+    for type <- read_types(types, place), do: {type, {:all, line}}
   end
 
   defp get_safety_assured("safety-assured-for-next-line" <> types, line, place) do

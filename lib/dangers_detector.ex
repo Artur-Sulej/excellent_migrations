@@ -27,6 +27,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :column_renamed
           | :column_type_changed
           | :column_volatile_default
+          | :config_comment_unused
           | :constraint_validated_in_same_migration
           | :generated_column_added
           | :index_concurrently_without_disable_ddl_transaction
@@ -49,7 +50,12 @@ defmodule ExcellentMigrations.DangersDetector do
   @type line :: integer
 
   # Reported only if they are listed in `enable_checks`
-  @optional_types [:index_dropped, :migration_not_reversible, :string_column_added]
+  @optional_types [
+    :config_comment_unused,
+    :index_dropped,
+    :migration_not_reversible,
+    :string_column_added
+  ]
 
   @doc """
   Traverses `ast` and finds potentially dangerous database operations. Returns keyword list
@@ -81,18 +87,24 @@ defmodule ExcellentMigrations.DangersDetector do
 
     skipped_types = Keyword.get(config, :skip_checks, []) ++ disabled_optional_types(config)
 
-    parsed_dangers =
-      ast
-      |> AstNormalizer.remove_module_name()
-      |> AstNormalizer.expand_pipes()
-      |> parse_dangers(config)
-      |> DatabaseConfig.reject_safe_operations(config[:database])
+    ast = ast |> AstNormalizer.remove_module_name() |> AstNormalizer.expand_pipes()
+    parsed_dangers = parse_dangers(ast, config)
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code, config[:path])
     start_lines = start_lines(source_code, parsed_safety_assured)
 
+    # Skipped types and `down` are checked too, so that turning them off doesn't make their comments
+    # unused
+    unused_comments =
+      if check_enabled?(config, :config_comment_unused) do
+        dangers = parsed_dangers ++ parse_dangers(ast, Keyword.put(config, :check_down, true))
+        DangersFilter.find_unused_comments(dangers, parsed_safety_assured, start_lines)
+      else
+        []
+      end
+
     DangersFilter.filter_dangers(
-      parsed_dangers,
+      parsed_dangers ++ unused_comments,
       parsed_safety_assured,
       skipped_types,
       start_lines
@@ -104,13 +116,21 @@ defmodule ExcellentMigrations.DangersDetector do
     checked_ast = IndexParser.assume_created(checked_ast)
 
     small_tables = SmallTables.read(config[:small_tables])
-    check_reversibility? = :migration_not_reversible in Keyword.get(config, :enable_checks, [])
 
-    AstParser.parse(checked_ast, small_tables) ++
-      IndexParser.parse_migration(checked_ast) ++
-      ValidationParser.parse(checked_ast) ++
-      if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
+    check_reversibility? =
+      check_enabled?(config, :migration_not_reversible) or
+        check_enabled?(config, :config_comment_unused)
+
+    dangers =
+      AstParser.parse(checked_ast, small_tables) ++
+        IndexParser.parse_migration(checked_ast) ++
+        ValidationParser.parse(checked_ast) ++
+        if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
+
+    DatabaseConfig.reject_safe_operations(dangers, config[:database])
   end
+
+  defp check_enabled?(config, type), do: type in Keyword.get(config, :enable_checks, [])
 
   # They are needed only for comments that apply to the next line
   defp start_lines(source_code, safety_assured) do

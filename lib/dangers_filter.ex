@@ -1,54 +1,46 @@
 defmodule ExcellentMigrations.DangersFilter do
   @moduledoc false
 
+  # Safety assured in config comments is a list of types with a line of the comment, or with
+  # `{:all, line}` if the comment applies to the whole file.
+
   # A danger in a multi-line pipeline is reported in the line of the dangerous call. `start_lines`
   # maps it to the first line of the pipeline, so that a comment above the pipeline works too.
   def filter_dangers(dangers, safety_assured, skipped_types, start_lines \\ %{}) do
-    dangers
-    |> reject_types(skipped_types)
-    |> reject_by_safety_assured_comments(safety_assured, start_lines)
-  end
+    comments = add_next_lines(safety_assured)
 
-  defp reject_by_safety_assured_comments(dangers, safety_assured, start_lines) do
-    safety_assured = advance_config_comments_to_skip_others(safety_assured)
-
-    Enum.reduce(safety_assured, dangers, fn
-      {safe_type, :all}, dangers_acc ->
-        Keyword.delete(dangers_acc, safe_type)
-
-      {safe_type, comment_line}, dangers_acc ->
-        target_line = comment_line + 1
-
-        Enum.reject(dangers_acc, fn {type, line} ->
-          type == safe_type and target_line in [line, Map.get(start_lines, line)]
-        end)
+    Enum.reject(dangers, fn {type, _line} = danger ->
+      type in skipped_types or Enum.any?(comments, &hides?(&1, danger, start_lines))
     end)
   end
 
-  defp advance_config_comments_to_skip_others(safety_assured_types) do
-    safety_assured_types
-    |> Enum.sort_by(&elem(&1, 1))
-    |> Enum.reduce([], fn
-      {_, line} = current, [{_, prev_line} | _] = acc
-      when line - 1 == prev_line ->
-        new_acc = increment_lines(acc, prev_line)
-        [current | new_acc]
+  # Finds comments with a type that doesn't hide any danger. An unknown type is nil, and there is a
+  # separate warning about it.
+  def find_unused_comments(dangers, safety_assured, start_lines) do
+    unused =
+      for {type, line, _next_line} = comment <- add_next_lines(safety_assured),
+          type not in [nil, :config_comment_unused],
+          not Enum.any?(dangers, &hides?(comment, &1, start_lines)),
+          do: {:config_comment_unused, line}
 
-      current, acc ->
-        [current | acc]
-    end)
+    Enum.uniq(unused)
   end
 
-  defp increment_lines(types, line) do
-    Enum.map(types, fn
-      {type, ^line} -> {type, line + 1}
-      item -> item
-    end)
+  defp hides?({type, _, next_line}, {danger_type, line}, start_lines),
+    do: type == danger_type and next_line in [:all, line, Map.get(start_lines, line)]
+
+  # Comments one below another apply to the line below all of them
+  defp add_next_lines(safety_assured) do
+    lines = MapSet.new(safety_assured, fn {_type, line} -> line end)
+
+    for {type, line} <- safety_assured do
+      case line do
+        {:all, line} -> {type, line, :all}
+        line -> {type, line, find_next_line(line + 1, lines)}
+      end
+    end
   end
 
-  defp reject_types(dangers, skipped_types) do
-    Enum.reduce(skipped_types, dangers, fn skipped_type, dangers_acc ->
-      Keyword.delete(dangers_acc, skipped_type)
-    end)
-  end
+  defp find_next_line(line, lines),
+    do: if(line in lines, do: find_next_line(line + 1, lines), else: line)
 end

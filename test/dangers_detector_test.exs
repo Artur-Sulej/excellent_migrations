@@ -841,6 +841,89 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                detect_dangers(source_code, enable_checks: [:migration_not_reversible])
     end
 
+    test "detect unused config comments" do
+      check = &detect_dangers(&1, [enable_checks: [:config_comment_unused]] ++ &2)
+
+      source_code = """
+      # excellent_migrations:safety-assured-for-this-file table_dropped raw_sql_executed
+      # excellent_migrations:safety-assured-for-next-line column_removed
+      # excellent_migrations:safety-assured-for-next-line column_renamed
+
+      execute "DROP VIEW dumplings"
+      # excellent_migrations:safety-assured-for-next-line index_not_concurrently, many_columns_index
+      create index(:dumplings, [:dough])
+      # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+      # excellent_migrations:safety-assured-for-next-line column_type_changed
+      :dumplings
+      |> index([:dough])
+      |> create()
+      """
+
+      assert [
+               config_comment_unused: 1,
+               config_comment_unused: 2,
+               config_comment_unused: 3,
+               config_comment_unused: 6,
+               config_comment_unused: 9
+             ] == check.(source_code, [])
+
+      assert [] == detect_dangers(source_code)
+      assert [] == check.(source_code, skip_checks: [:config_comment_unused])
+    end
+
+    test "don't treat comments of checks that are turned off as unused" do
+      source_code = """
+      def up do
+        # excellent_migrations:safety-assured-for-next-line index_dropped
+        drop index(:dumplings, [:dough], concurrently: true)
+        # excellent_migrations:safety-assured-for-next-line string_column_added
+        alter table(:dumplings), do: add(:taste, :string)
+        # excellent_migrations:safety-assured-for-next-line table_dropped
+        drop table(:dumplings)
+      end
+      # excellent_migrations:safety-assured-for-this-file migration_not_reversible
+      @disable_ddl_transaction true
+      @disable_migration_lock true
+      """
+
+      config = [enable_checks: [:config_comment_unused], skip_checks: [:table_dropped]]
+      assert [] == detect_dangers(source_code, config)
+    end
+
+    test "don't treat comments in code for a rollback as unused" do
+      source_code = """
+      def up, do: :ok
+
+      def down do
+        # excellent_migrations:safety-assured-for-next-line column_removed
+        alter table(:dumplings), do: remove(:size)
+      end
+      """
+
+      assert [] == detect_dangers(source_code, enable_checks: [:config_comment_unused])
+    end
+
+    test "treat comments of dangers from other databases and small tables as unused" do
+      source_code = """
+      # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+      create index(:dumplings, [:dough])
+      """
+
+      for config <- [[database: [engine: :mysql]], [small_tables: [:dumplings]]] do
+        config = [enable_checks: [:config_comment_unused]] ++ config
+        assert [config_comment_unused: 1] == detect_dangers(source_code, config)
+      end
+    end
+
+    test "can hide unused config comments in the whole file" do
+      source_code = """
+      # excellent_migrations:safety-assured-for-this-file config_comment_unused
+      # excellent_migrations:safety-assured-for-this-file table_dropped
+      """
+
+      assert [] == detect_dangers(source_code, enable_checks: [:config_comment_unused])
+    end
+
     test "can be repeated" do
       config = [enable_checks: [:string_column_added, :string_column_added]]
       assert [_, _, _, _] = detect_dangers(@source_code, config)

@@ -1,7 +1,7 @@
 defmodule ExcellentMigrations.AstNormalizer do
   @moduledoc false
 
-  # Prepares AST of a migration, so that the parsers have less forms of code to match.
+  # Prepares AST of a migration, so that the parsers have fewer forms of code to match.
 
   # Rewrites `Ecto.Migration.execute(sql)` as `execute(sql)`
   def remove_module_name(ast) do

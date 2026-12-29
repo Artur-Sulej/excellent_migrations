@@ -122,6 +122,17 @@ defmodule ExcellentMigrations.FilesFinderTest do
       assert [] == FilesFinder.get_migrations_paths(migrations_paths: [".github/workflows"])
     end
 
+    @tag :tmp_dir
+    test "does not follow symbolic links in a loop", %{tmp_dir: tmp_dir} do
+      folder = Path.join(tmp_dir, "loop_test/migrations")
+      File.mkdir_p!(folder)
+      File.write!(Path.join(folder, @migration), "")
+      File.ln_s("../..", Path.join(folder, "loop"))
+
+      assert [path] = FilesFinder.get_migrations_paths(migrations_paths: ["loop_test/migrations"])
+      assert String.ends_with?(path, "loop_test/migrations/#{@migration}")
+    end
+
     test "does not match a part of a folder name" do
       config = [migrations_paths: ["migrations"]]
       refute FilesFinder.relevant_file?("test/example_migrations/#{@migration}", config)

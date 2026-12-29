@@ -2,14 +2,19 @@ defmodule ExcellentMigrations.FilesFinder do
   @moduledoc false
   require Logger
 
-  # Both functions take config as an argument, so that tests don't have to change application env.
+  # They don't have migrations of the project, and walking through them takes most of the time
+  @skipped_folders ["_build", "deps", "node_modules"]
+
+  # All functions take config as an argument, so that tests don't have to change application env.
 
   def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
-    config[:migrations_paths]
-    |> read_folders()
-    |> find_files()
+    {folders, files} = walk(".")
+
+    files
+    |> find_in_folders(folders, config[:migrations_paths])
+    |> Enum.filter(&created_after?(&1, config[:start_after]))
     |> Enum.uniq()
-    |> Enum.filter(&(!dependency?(&1) && created_after?(&1, config[:start_after])))
+    |> Enum.sort()
   end
 
   # Finds files in the same way as Ecto does for its option `--migrations-path`. Unlike in config,
@@ -23,26 +28,71 @@ defmodule ExcellentMigrations.FilesFinder do
 
   # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
-    !dependency?(path) &&
-      in_migrations_folder?(path, read_folders(config[:migrations_paths])) &&
+    in_migrations_folder?(path, config[:migrations_paths]) && !skipped?(path) &&
       created_after?(path, config[:start_after])
   end
 
-  defp dependency?(path) do
-    String.starts_with?(path, ["deps/", "_build/"]) ||
-      String.contains?(path, ["/deps/", "/_build/"])
+  defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")
+
+  defp in_migrations_folder?(path, folders),
+    do: String.valid?(path) && Regex.match?(folders_regex(folders), path)
+
+  defp skipped?(path), do: path |> Path.split() |> Enum.any?(&(&1 in @skipped_folders))
+
+  # Returns all folders and `.exs` files, apart from hidden ones, like `Path.wildcard/1` does.
+  # `parents` are used to not follow symbolic links that make a loop.
+  defp walk(folder, parents \\ []) do
+    parents = [folder_id(folder) | parents]
+
+    for name <- list_names(folder), reduce: {[], []} do
+      {folders, files} ->
+        path = if folder == ".", do: name, else: folder <> "/" <> name
+
+        cond do
+          File.dir?(path, [:raw]) ->
+            {nested_folders, nested_files} =
+              if folder_id(path) in parents, do: {[], []}, else: walk(path, parents)
+
+            {[path | nested_folders ++ folders], nested_files ++ files}
+
+          String.ends_with?(name, ".exs") ->
+            {folders, [path | files]}
+
+          true ->
+            {folders, files}
+        end
+    end
+  end
+
+  defp folder_id(folder) do
+    case File.stat(folder) do
+      # In Windows inode is always 0
+      {:ok, %{inode: inode, major_device: device}} when inode != 0 -> {device, inode}
+      _ -> folder
+    end
+  end
+
+  defp list_names(folder) do
+    case File.ls(folder) do
+      {:ok, names} ->
+        Enum.reject(names, &(&1 in @skipped_folders or String.starts_with?(&1, ".")))
+
+      {:error, _reason} ->
+        []
+    end
   end
 
   # Ecto runs migrations from nested folders too
-  defp find_files(nil), do: search("migrations/**/*.exs")
+  defp find_in_folders(files, _project_folders, nil),
+    do: Enum.filter(files, &String.contains?("/" <> &1, "/migrations/"))
 
-  defp find_files(folders) do
-    missing = Enum.reject(folders, &folder_exists?/1)
+  defp find_in_folders(files, project_folders, config) do
+    folders = read_folders(config)
+    missing = Enum.reject(folders, &folder_exists?(&1, project_folders))
 
     # Otherwise it would be reported as no dangers
     if missing == folders do
-      raise ArgumentError,
-            "folders don't exist or are in dependencies, " <> error_message(folders)
+      raise ArgumentError, "folders don't exist or are in dependencies, " <> error_message(config)
     end
 
     for folder <- missing do
@@ -51,30 +101,30 @@ defmodule ExcellentMigrations.FilesFinder do
       )
     end
 
-    Enum.flat_map(folders, &search(&1 <> "/**/*.exs"))
+    # Folders that are hidden or outside of the project are not found by `walk/1`
+    exact =
+      folders |> Enum.flat_map(&Path.wildcard(&1 <> "/**/*.exs")) |> Enum.reject(&skipped?/1)
+
+    exact ++ Enum.filter(files, &in_migrations_folder?(&1, config))
   end
 
-  # Files from dependencies are skipped, so their folders are treated as missing
-  defp folder_exists?(folder),
-    do: folder |> search() |> Enum.any?(&(File.dir?(&1) && !dependency?(&1 <> "/")))
-
-  # The same as `Path.wildcard("**/" <> pattern)`, but doesn't waste time on dependencies
-  defp search(pattern) do
-    folders =
-      for path <- Path.wildcard("*"), File.dir?(path), path not in ["deps", "_build"] do
-        # Special characters are escaped with brackets
-        String.replace(path, ~r/[*?\[{]/, "[\\0]")
-      end
-
-    Path.wildcard(pattern) ++ Enum.flat_map(folders, &Path.wildcard("#{&1}/**/#{pattern}"))
+  defp folder_exists?(folder, project_folders) do
+    Enum.any?(project_folders, &in_migrations_folder?(&1 <> "/", [folder])) or
+      folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
   end
 
-  defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")
+  # The Credo check asks about each file of the project, so the result is remembered
+  defp folders_regex(folders) do
+    key = {__MODULE__, folders}
 
-  defp in_migrations_folder?(path, folders) do
-    Enum.any?(folders, fn folder ->
-      Regex.match?(~r/(^|\/)#{wildcard_to_regex(folder <> "/")}/u, path)
-    end)
+    with nil <- :persistent_term.get(key, nil) do
+      alternatives =
+        folders |> read_folders() |> Enum.map_join("|", &wildcard_to_regex(&1 <> "/"))
+
+      regex = Regex.compile!("(^|/)(?:#{alternatives})", "u")
+      :persistent_term.put(key, regex)
+      regex
+    end
   end
 
   # Works the same way as `Path.wildcard/1`

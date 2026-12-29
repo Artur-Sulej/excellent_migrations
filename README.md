@@ -118,6 +118,26 @@ With option `--format github` each warning is also shown next to its line of cod
 
 GitHub shows at most 10 warnings from one step. The log always has all of them.
 
+To check only migrations that are added or changed in the pull request:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    # Changes are compared with the target branch, so it has to be fetched too
+    fetch-depth: 0
+
+# Set up Elixir and get dependencies here
+
+- name: Check changed migrations
+  run: |
+    files=$(git -c core.quotePath=false diff --name-only --relative --diff-filter=d "origin/$GITHUB_BASE_REF..." -- '*/migrations/*.exs')
+    if [ -n "$files" ]; then
+      mix excellent_migrations.check_safety --format github --paths "$(echo "$files" | paste -s -d , -)"
+    fi
+```
+
+It works for pull requests, because only they have `GITHUB_BASE_REF`. In other CI tools put the name of your main branch there.
+
 ### migration task
 
 `mix excellent_migrations.migrate`

@@ -30,8 +30,9 @@ defmodule ExcellentMigrations.DangerExplanations do
     },
     column_added_with_default: %{
       why:
-        "In older databases, and for some defaults in newer ones, the whole table is rewritten. It blocks " <>
-          "writes, and in Postgres reads too.",
+        "In older databases, and for some defaults in newer ones, the whole table is rewritten. In " <>
+          "Postgres it blocks reads and writes. In MySQL it blocks writes if the default is an " <>
+          "expression or a map.",
       fix: @default_fix,
       section: "adding-a-column-with-a-default-value"
     },

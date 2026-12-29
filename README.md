@@ -267,7 +267,7 @@ end
 
 ### Adding a column with a default value
 
-Adding a column with a default value to an existing table may cause the table to be rewritten. During this time, reads and writes are blocked in Postgres, and writes are blocked in MySQL and MariaDB.
+Adding a column with a default value to an existing table may cause the table to be rewritten. During this time, reads and writes are blocked in Postgres. MySQL blocks writes if the default is an expression or a map, e.g. `default: %{}`. For other defaults old versions of MySQL and MariaDB allow writes, but it takes long in a large table.
 
 This is safe in Postgres 11+, MySQL 8.0.12+ and MariaDB 10.3.2+, so it's reported only if an older version is [configured](#database). The exceptions are [volatile defaults](#column-with-volatile-default) and maps in MySQL, e.g. `default: %{}`.
 
@@ -497,6 +497,8 @@ Also creating a new table with column with volatile default is safe, because it 
 
 Columns with type `:serial` or `:bigserial` have a volatile default too, because it's taken from a sequence.
 
+MariaDB 10.3+ doesn't rewrite the table, but it saves the same value in all existing rows, so e.g. identifiers are not unique. Use the approach above there too.
+
 Defaults that are the same for all rows, e.g. `now()`, `CURRENT_TIMESTAMP` or `'{}'::jsonb`, are not volatile, so they are not reported by this check.
 
 ---
@@ -586,8 +588,7 @@ Safe in Postgres:
 
 Safe in MySQL/MariaDB:
 
-- increasing length of varchar from < 255 up to 255.
-- increasing length of varchar from > 255 up to max.
+- increasing length of varchar, unless it crosses 255 bytes. In charset `utf8mb4` it's 63 characters, so changing 20 to 60 and 100 to 300 is safe, and 50 to 100 is not.
 
 ```elixir
 def change do
@@ -782,7 +783,7 @@ If these commands are happening at the same time, it obtains a lock on the table
 
 First correct records that break the constraint. Otherwise each update of such a record fails, also if it changes another column.
 
-It works only in Postgres. In MySQL Ecto changes `validate: false` to `NOT ENFORCED`, so the constraint is not checked at all, also for new records.
+It works only in Postgres. In MySQL Ecto changes `validate: false` to `NOT ENFORCED`, so the constraint is not checked at all, also for new records. In MariaDB such a migration fails.
 
 In one migration:
 
@@ -1369,6 +1370,8 @@ config :excellent_migrations, database: [engine: :postgres, version: "10"]
 ```
 
 Supported engines are `:postgres`, `:mysql`, and `:mariadb`. Both options can be skipped. The version can be e.g. `"11"`, `"8.0.12"` or the one reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres. If its minor or patch part is omitted, the newest one is assumed.
+
+MariaDB 11.2+ allows writes during most changes that block them in older versions, e.g. changing the type of a column or adding a foreign key. They are still reported, because they take long in a large table.
 
 It affects these checks:
 

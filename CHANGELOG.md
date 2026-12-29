@@ -33,6 +33,7 @@
 
 ### Fixed
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
+- Message about columns with a default. It said that old versions of MySQL and MariaDB block writes
 
 ## [0.3.0] - 2026-12-29
 ### Removed

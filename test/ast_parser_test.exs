@@ -138,8 +138,11 @@ defmodule ExcellentMigrations.AstParserTest do
     ast1 = string_to_ast("drop index(:recipes, [:cuisine]), mode: :cascade")
     ast2 = string_to_ast("drop index(:recipes, [:cuisine], concurrently: true), mode: :cascade")
 
+    ast3 = string_to_ast("drop index(recipes_index)")
+
     assert [index_not_concurrently: 1, index_dropped: 1] == AstParser.parse(ast1)
     assert [index_dropped: 1] == AstParser.parse(ast2)
+    assert [index_dropped: 1] == AstParser.parse(ast3)
   end
 
   test "detects many columns in index created if not exists" do
@@ -211,6 +214,12 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [operation_delete: 1] == AstParser.parse(ast4)
     assert [operation_update: 5] == AstParser.parse(ast5)
     assert [operation_insert: 1] == AstParser.parse(ast6)
+  end
+
+  test "does not flag functions of other modules" do
+    for code <- [":ets.insert(:cache, {1})", "changes.update(x)", "Map.update!(map, :a, fun)"] do
+      assert [] == code |> string_to_ast() |> AstParser.parse(), code
+    end
   end
 
   test "does not flag read-only Repo operations" do
@@ -515,6 +524,25 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [2, 3] == ast |> AstParser.parse() |> Keyword.get_values(:column_volatile_default)
   end
 
+  test "detects defaults that can't be read" do
+    for default <- [
+          "@default",
+          "fragment(@sql)",
+          "{:fragment, sql}",
+          ~S|defaults.get("size_#{unit}", [])|
+        ] do
+      ast =
+        string_to_ast("""
+        alter table(:recipes) do
+          add :size, :integer, default: #{default}
+        end
+        """)
+
+      assert 2 == ast |> AstParser.parse() |> Keyword.get(:column_added_with_unknown_default),
+             default
+    end
+  end
+
   test "detects serial column added" do
     ast =
       string_to_ast("""
@@ -640,6 +668,8 @@ defmodule ExcellentMigrations.AstParserTest do
         add :generated, :date, generated: "ALWAYS AS (date(stored_at)) VIRTUAL"
         add :generated2, :text, generated: "ALWAYS AS (CAST(id AS char))"
         add :generated3, :text, generated: "(\#{expression}) VIRTUAL"
+        add :generated4, :text, generated: ~s|ALWAYS AS (stored) VIRTUAL|
+        add :generated5, :text, generated: ~S|ALWAYS AS (stored) VIRTUAL|
       end
       """)
 

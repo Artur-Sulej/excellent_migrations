@@ -123,6 +123,35 @@ defmodule ExcellentMigrations.FilesFinderTest do
     end
 
     @tag :tmp_dir
+    test "finds migrations in a hidden folder only if it's configured", %{tmp_dir: tmp_dir} do
+      folder = tmp_dir |> Path.relative_to_cwd() |> Path.join(".hidden/migrations")
+      path = Path.join(folder, @migration)
+      File.mkdir_p!(folder)
+      File.write!(path, "")
+
+      assert [path] == FilesFinder.get_migrations_paths(migrations_paths: [folder])
+      refute path in FilesFinder.get_migrations_paths([])
+    end
+
+    @tag :tmp_dir
+    test "skips folders that can't be read", %{tmp_dir: tmp_dir} do
+      [readable, unreadable] =
+        for name <- ["a", "b"], do: Path.join(tmp_dir, "#{name}/migrations")
+
+      for folder <- [readable, unreadable] do
+        File.mkdir_p!(folder)
+        File.write!(Path.join(folder, @migration), "")
+      end
+
+      File.chmod!(unreadable, 0o000)
+      on_exit(fn -> File.chmod!(unreadable, 0o755) end)
+
+      assert Path.relative_to_cwd(Path.join(readable, @migration)) in FilesFinder.get_migrations_paths(
+               []
+             )
+    end
+
+    @tag :tmp_dir
     test "does not follow symbolic links in a loop", %{tmp_dir: tmp_dir} do
       folder = Path.join(tmp_dir, "loop_test/migrations")
       File.mkdir_p!(folder)

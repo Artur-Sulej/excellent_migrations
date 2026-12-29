@@ -177,6 +177,24 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              |> Keyword.get(:index_concurrently_without_disable_migration_lock)
   end
 
+  test "detects dangers in functions called with a module name" do
+    assert [
+             raw_sql_executed: 1,
+             raw_sql_executed: 2,
+             index_not_concurrently: 3,
+             index_not_concurrently: 4,
+             column_volatile_default: 5
+           ] ==
+             """
+             Ecto.Migration.execute("DROP TABLE recipes")
+             "DROP TABLE recipes" |> Ecto.Migration.execute()
+             Ecto.Migration.create(Ecto.Migration.index(:recipes, [:name]))
+             :recipes |> Ecto.Migration.index([:name]) |> Ecto.Migration.create()
+             Ecto.Migration.alter table(:recipes), do: Ecto.Migration.add(:number, :serial)
+             """
+             |> detect_dangers()
+  end
+
   test "reads literal options merged with other ones" do
     for options <- [
           ~s([{:default, 1} | opts]),
@@ -268,7 +286,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     assert [
              column_added_with_default: 4,
              column_added_with_default: 5,
-             column_added_with_default: 6,
+             column_volatile_default: 6,
              column_volatile_default: 7
            ] == detect_dangers(source_code, database: [engine: :postgres, version: "16"])
 

@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.AstParser do
   @moduledoc false
-  alias ExcellentMigrations.{DefaultParser, IndexParser, NewTables, Options}
+  alias ExcellentMigrations.{DefaultParser, IndexParser, NewTables, Options, SqlParser}
 
   @add_functions [:add, :add_if_not_exists]
   @drop_functions [:drop, :drop_if_exists]
@@ -15,8 +15,12 @@ defmodule ExcellentMigrations.AstParser do
     operation_delete: [:delete, :delete!, :delete_all]
   ]
 
+  @query_functions [:query, :query!, :query_many, :query_many!]
+
   # Finds dangers in single operations
   def parse(ast) do
+    ast = remove_executed_queries(ast)
+
     # Each function has its own new tables. The initial ones are for code outside of functions.
     outside = NewTables.find(ast)
 
@@ -83,6 +87,13 @@ defmodule ExcellentMigrations.AstParser do
 
   defp detect({:&, _, [{:/, _, [{:execute_file, meta, _}, _arity]}]}, _),
     do: danger(:raw_sql_executed, meta)
+
+  defp detect({{:., meta, [module, function]}, _, args}, _) when function in @query_functions do
+    # The first argument of functions from `Ecto.Adapters.SQL` is a repo
+    sql = if sql_adapter?(module), do: Enum.at(args, 1), else: List.first(args)
+    query? = repo?(module) or sql_adapter?(module)
+    danger(query? and not SqlParser.read_only?(sql) and :raw_sql_executed, meta)
+  end
 
   defp detect({:., meta, [module, operation]}, _) do
     for {danger_type, operations} <- @repo_operations, operation in operations, repo?(module) do
@@ -177,6 +188,45 @@ defmodule ExcellentMigrations.AstParser do
   # Function `repo` from `Ecto.Migration`
   defp repo?({:repo, _, args}), do: args in [nil, []]
   defp repo?(_), do: false
+
+  # `Ecto.Adapters.SQL`, also with an alias
+  defp sql_adapter?({:__aliases__, _, modules}), do: List.last(modules) == :SQL
+  defp sql_adapter?(_), do: false
+
+  # `execute` is reported as a whole, so raw queries in functions given to it, e.g.
+  # `execute(&up/0, &down/0)`, are not reported again
+  defp remove_executed_queries(ast) do
+    executed =
+      collect(ast, fn
+        {:execute, _, [_ | _] = args} ->
+          for {:&, _, [{:/, _, [{name, _, _}, _]}]} <- args, do: name
+
+        _ ->
+          []
+      end)
+
+    Macro.prewalk(ast, fn
+      {:execute, meta, [_ | _] = args} ->
+        {:execute, meta, remove_queries(args)}
+
+      {definition, meta, [{name, _, _} = head, body]} = function
+      when definition in [:def, :defp] ->
+        if name in executed, do: {definition, meta, [head, remove_queries(body)]}, else: function
+
+      code_part ->
+        code_part
+    end)
+  end
+
+  defp remove_queries(ast) do
+    Macro.prewalk(ast, fn
+      {{:., _, [_, function]}, meta, args} when function in @query_functions ->
+        {:__block__, meta, args}
+
+      code_part ->
+        code_part
+    end)
+  end
 
   # `false` is a result of a condition, e.g. `type == :json && :json_column_added`
   defp danger(false, _meta), do: []

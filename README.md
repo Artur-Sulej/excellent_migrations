@@ -839,6 +839,8 @@ defmodule Cookbook.ExecuteRawSql do
 end
 ```
 
+Queries like `repo().query!("...")` and `Ecto.Adapters.SQL.query!(repo(), "...")` are reported too. The exception is a `SELECT` written directly in the call that only reads data. SQL from a variable or a module attribute is not analyzed, so it's always reported.
+
 ---
 
 ### Adding an index non-concurrently

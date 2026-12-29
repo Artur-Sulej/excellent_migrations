@@ -22,6 +22,18 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     ExUnit.CaptureIO.capture_io(:stderr, fn -> assert [] == detect_dangers(source_code) end)
   end
 
+  test "a comment works above a result matched in a separate line" do
+    source_code = """
+    # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+    %{rows: rows} =
+      repo().query!("SELECT backfill()")
+    """
+
+    assert [] == detect_dangers(source_code)
+
+    assert [raw_sql_executed: 2] == detect_dangers("result =\n  repo().query!(sql)")
+  end
+
   test "skips dangers with safety assured config comments" do
     {ast, source_code} =
       get_ast_and_source("20191026103009_safety_assured_with_config_comments.exs")

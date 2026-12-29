@@ -238,8 +238,8 @@ defmodule ExcellentMigrations.AstParserTest do
     ast4 = string_to_ast("Repo.get(User, id)")
     ast5 = string_to_ast("Repo.get!(User, id)")
     ast6 = string_to_ast("Repo.get_by(User, email: email)")
-    ast7 = string_to_ast("Repo.query(sql)")
-    ast8 = string_to_ast("Repo.query!(sql)")
+    ast7 = string_to_ast(~s|Repo.query("SELECT 1")|)
+    ast8 = string_to_ast(~s|Repo.query!("SELECT 1")|)
     ast9 = string_to_ast("Repo.aggregate(query, :count)")
     ast10 = string_to_ast("Repo.exists?(query)")
 
@@ -720,6 +720,101 @@ defmodule ExcellentMigrations.AstParserTest do
 
     assert [operation_insert: 1, operation_update: 2, operation_delete: 3] ==
              AstParser.parse(ast)
+  end
+
+  describe "raw queries" do
+    test "are detected in repo and in the SQL adapter" do
+      for query <- [
+            ~s|repo().query!("UPDATE recipes SET a = 1")|,
+            ~s|repo().query("DELETE FROM recipes", [], timeout: :infinity)|,
+            ~s|repo.query!("DROP TABLE recipes")|,
+            ~s|Repo.query!("TRUNCATE recipes")|,
+            ~s|Cookbook.Repo.query_many!("UPDATE a SET b = 1; SELECT 1")|,
+            ~s|repo().query_many("SELECT 1; DROP TABLE recipes")|,
+            ~s|Ecto.Adapters.SQL.query!(repo(), "UPDATE recipes SET a = 1", [])|,
+            ~s|SQL.query(Repo, "UPDATE recipes SET a = 1")|,
+            ~s|Enum.each(queries, &repo().query!/1)|,
+            ~s|repo().query!(sql)|,
+            ~s|Ecto.Adapters.SQL.query!(repo(), sql)|,
+            ~s|repo().query!(@sql, [1])|
+          ] do
+        assert [raw_sql_executed: 1] == query |> string_to_ast() |> AstParser.parse(), query
+      end
+    end
+
+    test "are not detected if they only read data" do
+      for sql <- [
+            ~S|"SELECT id FROM recipes WHERE name = $1 AND size IN (1, 2) ORDER BY id"|,
+            ~S|"select count(*), max(id) from recipes"|,
+            ~S|"SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'citext');"|,
+            ~S|"SELECT to_regclass($1) IS NOT NULL"|,
+            ~S|"SELECT name FROM recipes WHERE name = 'random() INTO; DROP TABLE recipes'"|,
+            ~S|"SELECT name FROM #{table} WHERE id > $1"|,
+            ~S|~s(SELECT id::text FROM recipes)|,
+            ~S|"SELECT id " <> "FROM recipes"|,
+            ~s|"""\n  SELECT id\n  FROM recipes\n"""|
+          ] do
+        for query <- ["repo().query!(#{sql})", "Ecto.Adapters.SQL.query!(repo(), #{sql}, [])"] do
+          assert [] == query |> string_to_ast() |> AstParser.parse(), query
+        end
+      end
+    end
+
+    test "are detected if SELECT may do more than reading" do
+      for sql <- [
+            ~S|"SELECT setval('recipes_id_seq', 100)"|,
+            ~S|"SELECT pg_advisory_lock(1)"|,
+            ~S|"SELECT create_hypertable('recipes', 'time')"|,
+            ~S|"SELECT \"backfill\"(id) FROM recipes"|,
+            ~S|"SELECT cookbook.backfill (id) FROM recipes"|,
+            ~S|"SELECT #{function}(id) FROM recipes"|,
+            ~S|"SELECT * INTO new_recipes FROM recipes"|,
+            ~S|"SELECT id FROM recipes FOR UPDATE"|,
+            ~S|"SELECT id FROM recipes LOCK IN SHARE MODE"|,
+            ~S|"SELECT id FROM recipes FOR NO KEY UPDATE SKIP LOCKED"|,
+            ~S|"SELECT 1; DELETE FROM recipes"|,
+            ~S|"SELECT E'it\\'s', backfill(), 'x'"|,
+            ~S|"SELECT $$it's$$, backfill(), $$it's$$"|,
+            ~S|"SELECT 1 -- it's\n , backfill() -- it's"|,
+            ~S|"SELECT backfill/**/()"|,
+            ~S|"WITH x AS (DELETE FROM recipes RETURNING id) SELECT id FROM x"|,
+            ~S|"#{sql}"|,
+            ~S|"SELECT id FROM " <> sql|
+          ] do
+        query = "repo().query!(#{sql})"
+        assert [raw_sql_executed: 1] == query |> string_to_ast() |> AstParser.parse(), query
+      end
+    end
+
+    test "are not reported twice in a function given to execute" do
+      ast =
+        string_to_ast("""
+        execute(fn ->
+          repo().query!("UPDATE recipes SET a = 1")
+          repo().update_all(Recipe, set: [a: 1])
+        end)
+        """)
+
+      assert [operation_update: 3, raw_sql_executed: 1] == AstParser.parse(ast)
+    end
+
+    test "are not reported twice in functions captured for execute" do
+      ast =
+        string_to_ast("""
+        def change, do: execute(&execute_up/0, &execute_down/0)
+        defp execute_up, do: repo().query!("UPDATE recipes SET a = 1")
+        defp execute_down, do: repo().query!("UPDATE recipes SET a = 2")
+        defp other, do: repo().query!("UPDATE recipes SET a = 3")
+        """)
+
+      assert [raw_sql_executed: 1, raw_sql_executed: 4] == AstParser.parse(ast)
+    end
+
+    test "are not detected in functions of other modules" do
+      for code <- ["Search.query!(\"x\")", "query(x)", "query!(repo(), x)", "conn.query"] do
+        assert [] == code |> string_to_ast() |> AstParser.parse(), code
+      end
+    end
   end
 
   test "detects default of timestamps" do

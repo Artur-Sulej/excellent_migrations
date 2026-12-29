@@ -17,7 +17,9 @@ defmodule ExcellentMigrations.PipelinesParser do
     end
   end
 
-  defp collect_start_line({:|>, _, [left, {_, meta, args}]} = pipeline, acc) do
+  # Code after `result =` can be in a separate line too
+  defp collect_start_line({operator, _, [left, {_, meta, args}]} = pipeline, acc)
+       when operator in [:|>, :=] do
     # A danger in arguments, e.g. in an anonymous function, is not a part of the pipeline
     if dangerous?(args) do
       {pipeline, acc}

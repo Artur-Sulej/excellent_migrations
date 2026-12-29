@@ -5,6 +5,8 @@
 ### Added
 - Detecting required columns without a default added to an existing table, e.g. `add :size, :integer, null: false`
   or `timestamps()`. In Postgres they fail if the table has any rows
+- Detecting raw queries, e.g. `repo().query!("UPDATE ...")` or `Ecto.Adapters.SQL.query!(repo(), "UPDATE ...")`.
+  A simple `SELECT` that only reads data is not reported
 
 ### Fixed
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them

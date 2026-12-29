@@ -1,45 +1,89 @@
 defmodule ExcellentMigrations.MessageGeneratorTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureIO
-  alias ExcellentMigrations.MessageGenerator
+  alias ExcellentMigrations.{DangerExplanations, MessageGenerator}
 
   @readme File.read!("README.md")
   @version Mix.Project.config()[:version]
 
-  test "builds message with a link to README of the used version" do
-    assert MessageGenerator.build_message(%{
-             type: :column_renamed,
-             path: "priv/repo/migrations/20191026103002_rename_column.exs",
-             line: 4
-           }) == """
-           Column renamed in priv/repo/migrations/20191026103002_rename_column.exs:4
-             https://github.com/Artur-Sulej/excellent_migrations/blob/v#{@version}/README.md#renaming-a-column\
-           """
+  test "explains each type of danger once and lists its places" do
+    dangers = [
+      %{type: :column_renamed, path: "priv/b.exs", line: 4},
+      %{type: :json_column_added, path: "priv/a.exs", line: 7},
+      %{type: :column_renamed, path: "priv/a.exs", line: 5}
+    ]
+
+    readme = "https://github.com/Artur-Sulej/excellent_migrations/blob/v#{@version}/README.md"
+
+    assert """
+           [warning] Column renamed
+             Why: Queries fail in running instances of the application that use the old name.
+             Fix: Don't rename the column. Rename only the field in the Ecto schema and add
+                  `source: :old_name` to it. Renaming the column itself takes several deployments.
+             More: #{readme}#renaming-a-column
+             Found in:
+               priv/b.exs:4
+               priv/a.exs:5
+
+           [warning] Json column added
+             Why: In Postgres, type `json` has no equality operator, so queries with `SELECT DISTINCT` can
+                  fail.
+             Fix: Use `:jsonb`.
+             More: #{readme}#adding-a-json-column
+             Found in:
+               priv/a.exs:7
+
+           Potentially dangerous operations: 3, files: 2
+           After you make sure that an operation is safe, mark it as safe: #{readme}#assuring-safety
+           You can also read it offline in deps/excellent_migrations/README.md\
+           """ ==
+             dangers
+             |> MessageGenerator.build_report("warning", "deps/excellent_migrations/README.md")
+             |> IO.iodata_to_binary()
   end
 
-  test "builds a report with all dangers" do
-    dangers =
-      for line <- 1..600, do: %{type: :column_removed, path: "a#{rem(line, 3)}.exs", line: line}
-
-    report = dangers |> MessageGenerator.build_report("warning") |> IO.iodata_to_binary()
-
-    assert String.starts_with?(report, "[warning] Column removed in a1.exs:1\n  https://")
-    assert 600 == report |> String.split("[warning] ") |> tl() |> length()
-    assert String.ends_with?(report, "\n\nPotentially dangerous operations: 600, files: 3")
+  test "builds a message in one line" do
+    assert "Json column added. In Postgres, type `json` has no equality operator, so queries with " <>
+             "`SELECT DISTINCT` can fail. Fix: Use `:jsonb`. More: https://github.com/Artur-Sulej/" <>
+             "excellent_migrations/blob/v#{@version}/README.md#adding-a-json-column" ==
+             MessageGenerator.build_message(:json_column_added)
   end
 
   test "prints all dangers" do
     dangers = for line <- 1..600, do: %{type: :column_removed, path: "a.exs", line: line}
     output = capture_io(fn -> MessageGenerator.print_report(dangers, "error") end)
-    assert 600 == output |> String.split("[error] ") |> tl() |> length()
+
+    assert output =~ "[error] Column removed\n"
+    assert 600 == ~r/^    a\.exs:\d+$/m |> Regex.scan(output) |> length()
+    assert output =~ "Potentially dangerous operations: 600, files: 1\n"
   end
 
-  test "links lead to existing README sections" do
-    for type <- danger_types() do
-      message = MessageGenerator.build_message(%{type: type, path: "migration.exs", line: 1})
-      [_, anchor] = String.split(message, "README.md#")
+  test "each danger has a reason, a fix and a link to an existing README section" do
+    assert length(danger_types()) == 23
 
-      assert anchor in readme_anchors(), "#{type} links to a missing section ##{anchor}"
+    for type <- danger_types() do
+      %{why: why, fix: fix, section: section} = DangerExplanations.fetch!(type)
+
+      for text <- [why, fix] do
+        assert text =~ ~r/^[A-Z`].*\.$/, "#{type}: #{text}"
+        # An odd number means that a code snippet is not closed
+        assert text |> String.graphemes() |> Enum.count(&(&1 == "`")) |> rem(2) == 0, text
+      end
+
+      assert section in readme_anchors(), "#{type} links to a missing section ##{section}"
+    end
+  end
+
+  test "code snippets are not broken into lines" do
+    for type <- danger_types() do
+      report =
+        [%{type: type, path: "a.exs", line: 1}]
+        |> MessageGenerator.build_report("warning")
+        |> IO.iodata_to_binary()
+
+      %{why: why, fix: fix} = DangerExplanations.fetch!(type)
+
+      for [snippet] <- Regex.scan(~r/`[^`]*`/, why <> fix), do: assert(report =~ snippet)
     end
   end
 

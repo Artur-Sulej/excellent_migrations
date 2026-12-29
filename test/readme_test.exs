@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.ReadmeTest do
   use ExUnit.Case, async: true
-  alias ExcellentMigrations.{DangersDetector, MessageGenerator}
+  alias ExcellentMigrations.{DangerExplanations, DangersDetector}
 
   @config [
     database: [engine: :postgres, version: 10],
@@ -53,8 +53,7 @@ defmodule ExcellentMigrations.ReadmeTest do
   end
 
   defp linked_section(type) do
-    message = MessageGenerator.build_message(%{type: type, path: "migration.exs", line: 1})
-    message |> String.split("README.md#") |> List.last()
+    DangerExplanations.fetch!(type).section
   end
 
   defp detect_dangers(code) do

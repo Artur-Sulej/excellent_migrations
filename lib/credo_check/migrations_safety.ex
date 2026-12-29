@@ -15,7 +15,16 @@ if Code.ensure_loaded?(Credo.Check) do
       category: :warning,
       explanations: [
         check: """
-        Checks if database migrations contain potentially dangerous operations.
+        Checks if database migrations contain potentially dangerous operations. They can block a table
+        for a long time or break running instances of the application.
+
+        Each issue tells why the operation is dangerous and how to fix it, with a link to examples in
+        README. The same README is in the folder of the dependency, `excellent_migrations/README.md`.
+
+        After you make sure that an operation is safe, mark it with a comment, e.g.
+
+            # excellent_migrations:safety-assured-for-next-line column_removed
+            remove :size
         """
       ]
 

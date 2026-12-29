@@ -7,8 +7,8 @@ This version finds dangers that were missed before, so migrations that passed th
 reported. Set `start_after` to skip the old ones.
 
 ### Added
-- Optional database version configuration, including abbreviated versions, for operations that
-  are safe on supported versions
+- Database is detected from the installed driver. Its engine and version can be set with config
+  option `database`, e.g. `database: [engine: :postgres, version: "10"]`
 - Optional checks, turned on with config option `enable_checks`:
   - `index_dropped`: index dropped in `up` or `change`
   - `migration_not_reversible`: `up` without `down` or an operation in `change` that Ecto can't reverse
@@ -19,6 +19,10 @@ reported. Set `start_after` to skip the old ones.
 - Messages logged by mix tasks have a link to the explanation of the danger
 
 ### Changed
+- Column with a constant default, e.g. `default: false`, is reported only if the configured database is
+  older than Postgres 11, MySQL 8.0.12 or MariaDB 10.3.2
+- Indexes and `json` columns are no longer reported in MySQL and MariaDB, apart from indexes on
+  expressions in MySQL
 - Function `down` is no longer checked. It can be turned on with config option `check_down: true`
 
 ### Fixed

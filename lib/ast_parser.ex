@@ -94,7 +94,7 @@ defmodule ExcellentMigrations.AstParser do
   end
 
   defp detect_index_not_concurrently(
-         {fun_name, location, [{operation, _, [table, _columns | options]} | _]},
+         {fun_name, location, [{operation, _, [table, columns | options]} | _]},
          new_tables
        )
        when fun_name in @index_functions and operation in @index_types do
@@ -103,11 +103,24 @@ defmodule ExcellentMigrations.AstParser do
     if concurrently == true or NewTables.member?(new_tables, {:table, [], [table | options]}) do
       []
     else
-      [{:index_not_concurrently, Keyword.get(location, :line)}]
+      [{index_danger_type(columns), Keyword.get(location, :line)}]
     end
   end
 
   defp detect_index_not_concurrently(_, _), do: []
+
+  # MySQL blocks writes only for indexes on expressions, so they are marked for `DatabaseConfig`
+  defp index_danger_type(columns) do
+    if columns |> List.wrap() |> Enum.any?(&expression?/1),
+      do: :expression_index_not_concurrently,
+      else: :index_not_concurrently
+  end
+
+  # E.g. `"(lower(name))"` or `desc: "(lower(name))"`
+  defp expression?({_direction, column}), do: expression?(column)
+
+  defp expression?(column),
+    do: is_binary(column) and column |> String.trim_leading() |> String.starts_with?("(")
 
   defp detect_index_dropped({fun_name, location, [{operation, _, _} | _]})
        when fun_name in [:drop, :drop_if_exists] and operation in @index_types do
@@ -421,7 +434,7 @@ defmodule ExcellentMigrations.AstParser do
   defp default_danger_type(default) do
     case read_fragment(default) do
       {:ok, sql} ->
-        if sql |> String.trim_leading() |> String.starts_with?("("),
+        if expression?(sql),
           do: :column_added_with_expression_default,
           else: :column_added_with_default
 

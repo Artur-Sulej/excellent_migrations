@@ -34,6 +34,7 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
                priv/a.exs:7
 
            Potentially dangerous operations: 3, files: 2
+           Some are reported also after the fix, e.g. a column removed in the second deployment.
            After you make sure that an operation is safe, mark it as safe: #{readme}#assuring-safety
            You can also read it offline in deps/excellent_migrations/README.md\
            """ ==

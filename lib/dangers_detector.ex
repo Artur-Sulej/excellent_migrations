@@ -53,30 +53,20 @@ defmodule ExcellentMigrations.DangersDetector do
   ## Parameters
     * `ast` is a structure that represents AST of database migration.
       It can be obtained e.g. via `Code.string_to_quoted!/1`.
+    * `source_code` is source code of the same migration. Config comments are read from it.
     * `opts` is an optional keyword list. It overrides application env of `:excellent_migrations`.
   ## Examples
-          iex> source_code = \"""
-          ...>   alter table("dumplings") do
-          ...>     remove(:taste, :string)
-          ...>     remove(:stuffing, :string)
-          ...>   end
-          ...> \"""
-          iex> ast = Code.string_to_quoted!(source_code)
-          {:ok,
-          {:alter, [line: 1],
-          [
-            {:table, [line: 1], ["dumplings"]},
-            [
-              do: {:__block__, [],
-               [
-                 {:remove, [line: 2], [:taste, :string]},
-                 {:remove, [line: 3], [:stuffing, :string]}
-               ]}
-            ]
-          ]}}
-
-          iex> ExcellentMigrations.DangersDetector.detect_dangers(ast, source_code)
-          [column_removed: 2, column_removed: 3]
+      iex> source_code = \"""
+      ...> alter table("dumplings") do
+      ...>   remove(:taste, :string)
+      ...>   # excellent_migrations:safety-assured-for-next-line column_removed
+      ...>   remove(:stuffing, :string)
+      ...>   add(:dough, :uuid, default: fragment("gen_random_uuid()"))
+      ...> end
+      ...> \"""
+      iex> ast = Code.string_to_quoted!(source_code)
+      iex> ExcellentMigrations.DangersDetector.detect_dangers(ast, source_code)
+      [column_removed: 2, column_volatile_default: 5]
   """
   @spec detect_dangers(ast, String.t(), keyword) :: [{danger_type, line}]
   def detect_dangers(ast, source_code, opts \\ []) do

@@ -71,9 +71,9 @@ Example credo warnings:
 ```
   Warnings - please take a look
 ┃
-┃ [W] ↗ Raw SQL used
+┃ [W] ↗ Raw sql executed
 ┃       apps/cookbook/priv/repo/migrations/20211024133700_create_recipes.exs:13 #(Cookbook.Repo.Migrations.CreateRecipes.up)
-┃ [W] ↗ Index added not concurrently
+┃ [W] ↗ Index not concurrently
 ┃       apps/cookbook/priv/repo/migrations/20211024133705_create_index_on_veggies.exs:37 #(Cookbook.Repo.Migrations.CreateIndexOnVeggies.up)
 ```
 
@@ -89,6 +89,11 @@ explanation:
   https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.0/README.md#adding-an-index-non-concurrently
 ```
 
+If any danger is detected, the task exits with code 1, so you can use it in CI. To check only chosen files, list them
+separated with commas:
+
+`mix excellent_migrations.check_safety --paths priv/repo/migrations/20211024133700_create_recipes.exs`
+
 ### migration task
 
 `mix excellent_migrations.migrate`
@@ -100,7 +105,7 @@ run `mix ecto.migrate`. If there are any, it will log errors and stop.
 
 You can also use it in code. To do so, you need to get source code and AST of your migration file,
 e.g. via `File.read!/1`
-and [`Code.string_to_quoted/2`](https://hexdocs.pm/elixir/1.12/Code.html#string_to_quoted/2). Then
+and [`Code.string_to_quoted/2`](https://hexdocs.pm/elixir/Code.html#string_to_quoted/2). Then
 pass them to `ExcellentMigrations.DangersDetector.detect_dangers(ast, source_code)`. It will return a keyword
 list containing danger types and lines where they were detected.
 
@@ -115,6 +120,7 @@ Potentially dangerous operations:
 - [Backfilling data](#backfilling-data)
 - [Changing the type of a column](#changing-the-type-of-a-column)
 - [Column with volatile default](#column-with-volatile-default)
+- [Dropping a table](#dropping-a-table)
 - [Executing SQL directly](#executing-sql-directly)
 - [Removing a column](#removing-a-column)
 - [Renaming a column](#renaming-a-column)
@@ -169,7 +175,7 @@ First deployment:
 
 defmodule Cookbook.Recipe do
   schema "recipes" do
--   column :no_longer_needed_column, :text
+-   field :no_longer_needed_column, :string
   end
 end
 ```
@@ -284,7 +290,7 @@ Creating a new table with such columns is safe, because it does not contain any 
 
 ---
 
-## Adding a reference or foreign key
+### Adding a reference or foreign key
 
 Adding a foreign key blocks writes on both tables.
 
@@ -406,6 +412,8 @@ Changing the type of a column may cause the table to be rewritten. During this t
 
 **BAD ❌**
 
+Each `modify` is reported, because the current type of the column is not known from the migration. These changes are safe, so you can use [a config comment](#assuring-safety) for them.
+
 Safe in Postgres:
 
 - increasing length on varchar or removing the limit
@@ -438,6 +446,28 @@ Take a phased approach:
 1. In application code, move reads from old column to the new column
 1. In application code, remove old column from Ecto schemas.
 1. Drop the old column.
+
+---
+
+### Dropping a table
+
+If any running instance of the application still uses the table, its queries will fail. The dropped data can't be restored by rolling the migration back.
+
+**BAD ❌**
+
+```elixir
+# Without a code change that stops using the table
+
+def change do
+  drop table("recipes")
+end
+```
+
+**GOOD ✅**
+
+1. Deploy code change to remove everything that uses the table, e.g. Ecto schemas, queries and foreign keys from other tables.
+1. Make a backup if you may need the data.
+1. Deploy migration change to drop the table, and mark it as [safe](#assuring-safety).
 
 ---
 
@@ -530,7 +560,7 @@ Rename the schema only and all calling code, and don’t rename the table:
 + defmodule Cookbook.DishAlgorithm do
   use Ecto.Schema
 
-  schema "dish_algorithms" do
+  schema "recipes" do
     field :author, :string
     field :preparation_minutes, :integer
   end
@@ -691,7 +721,7 @@ end
 
 ### Adding an index non-concurrently
 
-Creating an index will block both reads and writes.
+In Postgres, creating an index blocks writes to the table until the index is built.
 
 **BAD ❌**
 
@@ -703,11 +733,11 @@ def change do
 end
 ```
 
-It's safe and not reported for a table created in the same migration with `create table`, because nobody uses the table yet.
+It's safe and not reported for a table created with `create table` in the same function, because nobody uses the table yet.
 
 **GOOD ✅**
 
-With Postgres, instead create the index concurrently which does not block reads. You will need to disable the database transactions to use `CONCURRENTLY`, and since Ecto obtains migration locks through database transactions this also implies that competing nodes may attempt to try to run the same migration (eg, in a multi-node Kubernetes environment that runs migrations before startup). Therefore, some nodes will fail startup for a variety of reasons. 
+With Postgres, instead create the index concurrently which does not block writes. You will need to disable the database transactions to use `CONCURRENTLY`, and since Ecto obtains migration locks through database transactions this also implies that competing nodes may attempt to try to run the same migration (eg, in a multi-node Kubernetes environment that runs migrations before startup). Therefore, some nodes will fail startup for a variety of reasons. 
 
 ```elixir
 @disable_ddl_transaction true
@@ -795,6 +825,9 @@ Adding a non-unique index with more than three columns rarely improves performan
 
 ```elixir
 defmodule Cookbook.AddIndexOnIngredients do
+  @disable_ddl_transaction true
+  @disable_migration_lock true
+
   def change do
     create index(:recipes, [:a, :b, :c, :d], concurrently: true)
   end
@@ -807,6 +840,9 @@ Instead, start an index with columns that narrow down the results the most.
 
 ```elixir
 defmodule Cookbook.AddIndexOnIngredients do
+  @disable_ddl_transaction true
+  @disable_migration_lock true
+
   def change do
     create index(:recipes, [:b, :d], concurrently: true)
   end
@@ -1064,6 +1100,8 @@ last migration in `start_after` in config:
 config :excellent_migrations, start_after: "20191026080101"
 ```
 
+Files without a timestamp in the name, e.g. `helpers.exs`, are skipped then too, because Ecto doesn't run them.
+
 ## Similar tools & resources
 
 * https://github.com/ankane/strong_migrations (Ruby)
@@ -1076,7 +1114,6 @@ config :excellent_migrations, start_after: "20191026080101"
 Everyone is encouraged and welcome to help improve this project. Here are a few ways you can help:
 
 - Give feedback – your opinion matters
-- Visit [TODO list](https://github.com/Artur-Sulej/excellent_migrations/projects/1)
 - [Submit pull request](https://github.com/Artur-Sulej/excellent_migrations/pulls)
 - [Suggest feature](https://github.com/Artur-Sulej/excellent_migrations/issues)
 - [Report bug](https://github.com/Artur-Sulej/excellent_migrations/issues)

@@ -1,6 +1,7 @@
 defmodule ExcellentMigrations.DangersDetectorTest do
   use ExUnit.Case
   alias ExcellentMigrations.DangersDetector
+  doctest DangersDetector
 
   # Hides warnings about deprecated @safety_assured
   @moduletag :capture_log
@@ -231,7 +232,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           "-1.5",
           ~s|"a" <> "b"|,
           ~s|Decimal.new("0")|,
-          "DateTime.utc_now()"
+          "DateTime.utc_now()",
+          ~S|[%{"a" => 1}, %{"b" => nil}]|,
+          "[Decimal.new(0), Decimal.new(1)]"
         ] do
       source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
       assert [] == detect_dangers(source_code, config), default
@@ -583,6 +586,19 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                :dumplings
                |> index([:dough, :filling, :size, :sauce])
                |> create()
+               """)
+    end
+
+    test "handles many comments in different places" do
+      assert [raw_sql_executed: 7] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+               execute("X")
+               # excellent_migrations:safety-assured-for-next-line many_columns_index
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               create index(:dumplings, [:dough, :filling, :size, :sauce])
+
+               execute("Y")
                """)
     end
 

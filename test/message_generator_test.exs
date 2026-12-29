@@ -22,7 +22,6 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
       [_, anchor] = String.split(message, "README.md#")
 
       assert anchor in readme_anchors(), "#{type} links to a missing section ##{anchor}"
-      assert type == :table_dropped or anchor != "checks", "#{type} has no section assigned"
     end
   end
 

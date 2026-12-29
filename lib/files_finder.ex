@@ -68,7 +68,7 @@ defmodule ExcellentMigrations.FilesFinder do
     ~r/\*\*\/|\*+|\?|\[[^\]]*\]|[^*?\[]+|./u
     |> Regex.scan(wildcard)
     |> Enum.map_join(fn
-      # No folders match it too
+      # It also matches if there are no folders in its place
       ["**/"] -> "(?:.*/)?"
       ["*" <> _] -> "[^/]*"
       ["?"] -> "[^/]"
@@ -143,7 +143,7 @@ defmodule ExcellentMigrations.FilesFinder do
   # Files without a timestamp are not migrations and Ecto doesn't run them.
   defp created_after?(path, start_after) do
     case Regex.run(~r/^\d+(?=_)/, Path.basename(path)) do
-      [timestamp] -> timestamp > start_after
+      [timestamp] -> timestamp > to_string(start_after)
       nil -> false
     end
   end

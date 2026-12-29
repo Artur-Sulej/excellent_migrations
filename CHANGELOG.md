@@ -33,7 +33,7 @@ reported. Set `start_after` to skip the old ones.
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`
 - Mix tasks print all dangers. Only the first 500 were printed before, because `Logger` drops the rest
 - Migrations are found a few times faster in projects with `node_modules`
-- Large migrations are checked faster and no longer crash the mix tasks with a timeout
+- Very long migrations no longer crash the mix tasks with a timeout on Erlang 27
 - No longer crashing if the value of deprecated `@safety_assured` can't be read, e.g. `@safety_assured @dangers`
 - Config comments work after code in the same line and with types separated with commas
 - No longer crashing on an incomplete config comment, e.g. `excellent_migrations:safety-assured raw_sql_executed`

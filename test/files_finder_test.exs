@@ -77,6 +77,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             [""],
             [File.cwd!()],
             [:migrations],
+            ["test/example_migrations", :migrations],
             ["priv/[z-a]/migrations"],
             ["priv/{repo"]
           ] do

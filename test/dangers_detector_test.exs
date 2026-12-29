@@ -171,6 +171,14 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              detect_dangers("create index(:dumplings, [:dough], concurrently: false)")
   end
 
+  test "ignores option concurrently of other functions" do
+    assert [] ==
+             detect_dangers("""
+             refresh index(:dumplings, [:dough], concurrently: true)
+             create view(:dumplings, [:dough], concurrently: true)
+             """)
+  end
+
   test "reports the line of the concurrent index" do
     source_code = """
     create index(:dumplings, [:dough], concurrently: true)
@@ -240,7 +248,14 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       assert [] == detect_dangers(source_code, config), default
     end
 
-    for default <- ["@default", "default()", "Helper.default()", "60 * @minutes", "value"] do
+    for default <- [
+          "@default",
+          "default()",
+          "Helper.default()",
+          ~S|Helper.default("#{name}", [])|,
+          "60 * @minutes",
+          "value"
+        ] do
       source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
       assert [column_added_with_default: 2] == detect_dangers(source_code, config), default
     end
@@ -274,6 +289,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           ~S|["(" <> sql]|,
           "[~s|(lower(name))|]",
           "~w[(id+1)]",
+          "~w[name (id+1)]",
           "@columns",
           "[column]",
           "[:size | columns]",
@@ -587,6 +603,28 @@ defmodule ExcellentMigrations.DangersDetectorTest do
                |> index([:dough, :filling, :size, :sauce])
                |> create()
                """)
+    end
+
+    test "works together with a comment for the whole file" do
+      assert [] ==
+               detect_dangers("""
+               # excellent_migrations:safety-assured-for-this-file raw_sql_executed
+               execute("X")
+               # excellent_migrations:safety-assured-for-next-line index_not_concurrently
+               :dumplings
+               |> index([:dough])
+               |> create()
+               """)
+    end
+
+    test "leaves dangers nested in one line with options given as tuples" do
+      source_code = """
+      # excellent_migrations:safety-assured-for-next-line column_added_with_default
+      sizes()
+      |> then(fn _ -> alter(table(:recipes), do: add(:size, :integer, [{:default, 1}])) end)
+      """
+
+      assert [column_added_with_default: 3] == detect_dangers(source_code, @old_database)
     end
 
     test "handles many comments in different places" do

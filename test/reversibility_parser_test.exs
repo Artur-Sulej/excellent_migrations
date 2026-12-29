@@ -5,6 +5,8 @@ defmodule ExcellentMigrations.ReversibilityParserTest do
   test "detects up without down" do
     assert [migration_not_reversible: 1] == parse("def up, do: create(table(:recipes))")
     assert [] == parse("def up, do: drop(table(:recipes))\ndef down, do: :ok")
+    assert [migration_not_reversible: 1] == parse("def up, do: helper()\ndef down(x), do: x")
+    assert [migration_not_reversible: 1] == parse("def up, do: helper()\ndef helper, do: :ok")
   end
 
   test "detects operations in change that Ecto can't reverse" do

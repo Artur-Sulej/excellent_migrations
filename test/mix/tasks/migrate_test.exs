@@ -26,6 +26,25 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
     assert_received {:ecto_migrate, ["--step", "1"]}
   end
 
+  @tag :tmp_dir
+  test "checks folders from option --migrations-path", %{tmp_dir: tmp_dir} do
+    [safe, dangerous] = for name <- ["safe", "dangerous"], do: Path.join(tmp_dir, name)
+    for folder <- [safe, dangerous], do: File.mkdir_p!(folder)
+    File.write!(Path.join(safe, "20191026103000_a.exs"), "create table(:recipes)")
+    File.write!(Path.join(dangerous, "20191026103000_b.exs"), "drop table(:recipes)")
+    Application.put_env(:excellent_migrations, :migrations_paths, [safe])
+
+    args = ["--migrations-path", safe, "--migrations-path=#{dangerous}", "--quiet"]
+    log = capture_log(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run(args)) end)
+    assert log =~ ~r"Table dropped in .*/dangerous/20191026103000_b.exs:1"
+    refute_received {:ecto_migrate, _}
+
+    Application.put_env(:excellent_migrations, :migrations_paths, [dangerous])
+    args = ["--migrations-path", safe, "--step", "1"]
+    Migrate.run(args)
+    assert_received {:ecto_migrate, ^args}
+  end
+
   test "logs dangers and doesn't run ecto.migrate" do
     Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
 

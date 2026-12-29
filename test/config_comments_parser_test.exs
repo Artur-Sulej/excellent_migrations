@@ -30,10 +30,35 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
         "\n# excellent_migrations:safety-assured-#{scope} index_not_concurently, column_removed all"
 
       assert capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code, "priv/a.exs") end) =~
-               "Unknown type in config comment in priv/a.exs:2: index_not_concurently, all\n"
+               "Unknown type in config comment in priv/a.exs:2: index_not_concurently, all. Did you mean index_not_concurrently?\n"
 
       assert capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end) =~
-               "Unknown type in config comment in line 2: index_not_concurently, all\n"
+               "Unknown type in config comment in line 2: index_not_concurently, all. Did you mean index_not_concurrently?\n"
+    end
+  end
+
+  test "suggests a similar type" do
+    for {type, suggestion} <- [
+          {"column-remved", "column_remved. Did you mean column_removed?"},
+          {"remove_column", "remove_column. Did you mean column_removed?"},
+          {"RAW_SQL_EXECUTED", "RAW_SQL_EXECUTED. Did you mean raw_sql_executed?"},
+          {"all", "all"},
+          {"table_name", "table_name"}
+        ] do
+      source_code = "# excellent_migrations:safety-assured-for-this-file #{type}"
+      output = capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end)
+      assert output == "[warning] Unknown type in config comment in line 1: #{suggestion}\n"
+    end
+  end
+
+  test "suggests the right type if any letter is missing" do
+    for type <- DangerExplanations.types(),
+        name = Atom.to_string(type),
+        i <- 1..String.length(name) do
+      typo = name |> String.graphemes() |> List.delete_at(i - 1) |> Enum.join()
+      source_code = "# excellent_migrations:safety-assured-for-this-file #{typo}"
+      output = capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end)
+      assert output =~ "#{typo}. Did you mean #{name}?"
     end
   end
 

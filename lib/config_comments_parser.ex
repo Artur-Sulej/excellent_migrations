@@ -37,10 +37,26 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
     unknown = Enum.reject(types, &(&1 in DangerExplanations.types()))
 
     if unknown != [] do
-      warn("Unknown type in config comment in #{place}: #{Enum.join(unknown, ", ")}")
+      names = Enum.join(unknown, ", ")
+      warn("Unknown type in config comment in #{place}: #{names}#{build_suggestion(unknown)}")
     end
 
     types
+  end
+
+  defp build_suggestion(unknown) do
+    case for type <- unknown, similar = find_similar(type), uniq: true, do: similar do
+      [] -> ""
+      similar -> ". Did you mean #{Enum.join(similar, ", ")}?"
+    end
+  end
+
+  # A typo in one letter gives more than 0.9, other words usually less than 0.8
+  defp find_similar(unknown) do
+    name = unknown |> Atom.to_string() |> String.downcase()
+    similarity = &String.bag_distance(name, Atom.to_string(&1))
+    type = Enum.max_by(DangerExplanations.types(), similarity)
+    if similarity.(type) > 0.8, do: type
   end
 
   # `Logger` prints to standard output, which breaks e.g. `mix credo --format json`

@@ -1,5 +1,13 @@
 defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
-  @moduledoc "Runs analysis on database migration files and detects potentially dangerous operations."
+  @moduledoc """
+  Runs analysis on database migration files and detects potentially dangerous operations.
+
+  It logs a warning for each of them and exits with code 1 if there are any.
+
+  ## Command line options
+    * `--paths` - paths of files to check, separated with commas. By default migrations from the whole
+      project are checked. See README for config options.
+  """
   use Mix.Task
   require Logger
 

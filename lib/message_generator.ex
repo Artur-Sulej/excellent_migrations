@@ -28,6 +28,7 @@ defmodule ExcellentMigrations.MessageGenerator do
     operation_update: "backfilling-data",
     raw_sql_executed: "executing-sql-directly",
     string_column_added: "adding-a-string-column",
+    table_dropped: "dropping-a-table",
     table_renamed: "renaming-a-table"
   }
 
@@ -43,6 +44,6 @@ defmodule ExcellentMigrations.MessageGenerator do
   end
 
   defp build_link(type) do
-    "#{@readme_url}##{Map.get(@readme_sections, type, "checks")}"
+    "#{@readme_url}##{Map.fetch!(@readme_sections, type)}"
   end
 end

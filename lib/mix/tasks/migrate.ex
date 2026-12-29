@@ -1,5 +1,10 @@
 defmodule Mix.Tasks.ExcellentMigrations.Migrate do
-  @moduledoc "Runs `ecto.migrate` task only if no dangerous operations were detected in migrations."
+  @moduledoc """
+  Runs `ecto.migrate` task only if no dangerous operations were detected in migrations.
+
+  Otherwise it logs an error for each of them and exits with code 1. Command line options are passed to
+  `ecto.migrate`.
+  """
   use Mix.Task
   require Logger
 

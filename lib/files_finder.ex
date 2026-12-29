@@ -2,7 +2,7 @@ defmodule ExcellentMigrations.FilesFinder do
   @moduledoc false
   require Logger
 
-  # They don't have migrations of the project, and walking through them takes most of the time
+  # These folders don't have migrations of the project, and walking through them takes most of the time
   @skipped_folders ["_build", "deps", "node_modules"]
 
   # All functions take config as an argument, so that tests don't have to change application env.
@@ -88,7 +88,14 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp find_in_folders(files, project_folders, config) do
     folders = read_folders(config)
-    missing = Enum.reject(folders, &folder_exists?(&1, project_folders))
+
+    # `walk/1` doesn't find folders that are hidden or outside of the project
+    not_walked =
+      Enum.reject(folders, fn folder ->
+        Enum.any?(project_folders, &in_migrations_folder?(&1 <> "/", [folder]))
+      end)
+
+    missing = Enum.reject(not_walked, &folder_exists?/1)
 
     # Otherwise it would be reported as no dangers
     if missing == folders do
@@ -101,21 +108,19 @@ defmodule ExcellentMigrations.FilesFinder do
       )
     end
 
-    # Folders that are hidden or outside of the project are not found by `walk/1`
-    exact =
-      folders |> Enum.flat_map(&Path.wildcard(&1 <> "/**/*.exs")) |> Enum.reject(&skipped?/1)
+    other_files =
+      not_walked |> Enum.flat_map(&Path.wildcard(&1 <> "/**/*.exs")) |> Enum.reject(&skipped?/1)
 
-    exact ++ Enum.filter(files, &in_migrations_folder?(&1, config))
+    other_files ++ Enum.filter(files, &in_migrations_folder?(&1, config))
   end
 
-  defp folder_exists?(folder, project_folders) do
-    Enum.any?(project_folders, &in_migrations_folder?(&1 <> "/", [folder])) or
-      folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
-  end
+  defp folder_exists?(folder),
+    do: folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
 
-  # The Credo check asks about each file of the project, so the result is remembered
+  # The Credo check asks about each file of the project, so the result is remembered. It depends on the
+  # current folder, because absolute paths are changed to relative ones.
   defp folders_regex(folders) do
-    key = {__MODULE__, folders}
+    key = {__MODULE__, File.cwd!(), folders}
 
     with nil <- :persistent_term.get(key, nil) do
       alternatives =
@@ -156,8 +161,6 @@ defmodule ExcellentMigrations.FilesFinder do
       segments -> segments |> Path.join() |> String.replace(~r/(\/\*\*)+$/, "")
     end
   end
-
-  defp read_folders(nil), do: nil
 
   defp read_folders(folders) do
     if is_list(folders) and Enum.all?(folders, &(is_binary(&1) and &1 != "")) do

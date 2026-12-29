@@ -1091,9 +1091,9 @@ It affects these checks:
 
 ## Migrations folders
 
-By default, files from all folders named `migrations` and folders nested in them are checked. The Credo check also includes
-folders with names ending with it, e.g. `data_migrations`. Set `migrations_paths` to check only the
-folders you choose:
+By default, files from all folders named `migrations` and folders nested in them are checked. The
+Credo check also includes folders with names ending with it, e.g. `data_migrations`. Folders `deps`,
+`_build` and `node_modules` are skipped. Set `migrations_paths` to check only the folders you choose:
 
 ```elixir
 config :excellent_migrations, migrations_paths: ["priv/repo/migrations", "priv/repo/tenant_migrations"]

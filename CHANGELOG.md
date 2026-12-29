@@ -10,6 +10,7 @@
 
 ### Fixed
 - Warnings about config comments no longer break output of `mix credo --format json`
+- No longer crashing on a word longer than 255 characters in a config comment, e.g. a link
 
 ## [0.2.1] - 2026-12-29
 Results of checks don't change in this version, only messages.

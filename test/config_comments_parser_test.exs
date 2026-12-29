@@ -37,6 +37,19 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
     end
   end
 
+  # An atom can't be longer than 255 characters
+  test "doesn't crash on a very long word" do
+    link = "https://example.com/" <> String.duplicate("a", 300)
+    source_code = "# excellent_migrations:safety-assured-for-this-file raw_sql_executed #{link}"
+
+    output =
+      capture_io(:stderr, fn ->
+        assert {:raw_sql_executed, :all} in ConfigCommentsParser.parse(source_code)
+      end)
+
+    assert output =~ "in line 1: #{link}\n"
+  end
+
   test "suggests a similar type" do
     for {type, suggestion} <- [
           {"column-remved", "column-remved. Did you mean column_removed?"},

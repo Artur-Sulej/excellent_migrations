@@ -17,6 +17,8 @@ defmodule ExcellentMigrations.DangersFilter do
       dangers
       |> Keyword.get_values(:safety_assured)
       |> Enum.flat_map(fn types -> List.wrap(types) end)
+      # Other values can't be read from AST, e.g. a module attribute
+      |> Enum.filter(&is_atom/1)
       |> Enum.uniq()
 
     unless Enum.empty?(safety_assured_types) do

@@ -466,6 +466,19 @@ defmodule ExcellentMigrations.AstParserTest do
     end
   end
 
+  test "detects volatile default given as a tuple" do
+    ast =
+      string_to_ast("""
+      alter table(:recipes) do
+        add :value1, :float, default: {:fragment, "random()"}
+        add :value2, :float, default: {:fragment, sql}
+        add :value3, :utc_datetime, default: {:fragment, "now()"}
+      end
+      """)
+
+    assert [2, 3] == ast |> AstParser.parse() |> Keyword.get_values(:column_volatile_default)
+  end
+
   test "detects serial column added" do
     ast =
       string_to_ast("""

@@ -16,6 +16,15 @@ defmodule ExcellentMigrations.CredoCheck.MigrationsSafetyTest do
     |> assert_issue()
   end
 
+  test "it should NOT check files from other folders" do
+    source_code = File.read!("test/example_migrations/20191026103002_execute_raw_sql.exs")
+
+    source_code
+    |> to_source_file("lib/cookbook/recipe.ex")
+    |> run_check(MigrationsSafety)
+    |> refute_issues()
+  end
+
   defp run_check(path) do
     path
     |> File.read!()

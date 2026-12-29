@@ -12,6 +12,15 @@ defmodule ExcellentMigrations.FilesFinder do
     |> Enum.filter(&(!dependency?(&1) && created_after?(&1, config[:start_after])))
   end
 
+  # Finds files in the same way as Ecto does for its option `--migrations-path`. Unlike in config,
+  # folders are exact paths, so they can also be dependencies or the project itself.
+  def get_paths_from_folders(folders, config \\ Application.get_all_env(:excellent_migrations)) do
+    folders
+    |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*.exs")))
+    |> Enum.uniq()
+    |> Enum.filter(&created_after?(&1, config[:start_after]))
+  end
+
   # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
     !dependency?(path) &&
@@ -32,17 +41,22 @@ defmodule ExcellentMigrations.FilesFinder do
 
     # Otherwise it would be reported as no dangers
     if missing == folders do
-      raise ArgumentError, "folders don't exist, " <> error_message(folders)
+      raise ArgumentError,
+            "folders don't exist or are in dependencies, " <> error_message(folders)
     end
 
     for folder <- missing do
-      Logger.warning("Folder #{folder} doesn't exist. Check :migrations_paths in config.")
+      Logger.warning(
+        "Folder #{folder} doesn't exist or is in a dependency. Check :migrations_paths in config."
+      )
     end
 
     Enum.flat_map(folders, &search(&1 <> "/**/*.exs"))
   end
 
-  defp folder_exists?(folder), do: folder |> search() |> Enum.any?(&File.dir?/1)
+  # Files from dependencies are skipped, so their folders are treated as missing
+  defp folder_exists?(folder),
+    do: folder |> search() |> Enum.any?(&(File.dir?(&1) && !dependency?(&1 <> "/")))
 
   # The same as `Path.wildcard("**/" <> pattern)`, but doesn't waste time on dependencies
   defp search(pattern) do
@@ -137,13 +151,23 @@ defmodule ExcellentMigrations.FilesFinder do
     """
   end
 
-  defp created_after?(_path, nil), do: true
+  defp created_after?(_path, start_after) when start_after in [nil, false, ""], do: true
+
+  defp created_after?(path, start_after) when is_integer(start_after),
+    do: created_after?(path, Integer.to_string(start_after))
 
   # Strings are compared, so `start_after` can also be shorter than a timestamp, e.g. "20191026".
   # Files without a timestamp are not migrations and Ecto doesn't run them.
   defp created_after?(path, start_after) do
+    # Any text that doesn't start with a digit is greater than all timestamps, so it would skip all files
+    if not is_binary(start_after) or not Regex.match?(~r/^\d/, start_after) do
+      raise ArgumentError,
+            "invalid :start_after in :excellent_migrations config: #{inspect(start_after)}, " <>
+              "expected a timestamp, e.g. \"20191026080101\""
+    end
+
     case Regex.run(~r/^\d+(?=_)/, Path.basename(path)) do
-      [timestamp] -> timestamp > to_string(start_after)
+      [timestamp] -> timestamp > start_after
       nil -> false
     end
   end

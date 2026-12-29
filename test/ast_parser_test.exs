@@ -24,6 +24,53 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [column_type_changed: 1] == AstParser.parse(ast2)
   end
 
+  test "does not detect column type changed if it stays the same" do
+    for options <- [
+          ":text, from: :text",
+          ":text, null: true, from: {:text, null: false}",
+          ":integer, default: 1, from: {:integer, default: nil}",
+          ":string, size: 50, from: {:string, size: 50, null: false}",
+          ":decimal, precision: 10, scale: 2, from: {:decimal, scale: 2, precision: 10}",
+          "{:array, :text}, default: [], from: {:array, :text}",
+          ":\"timestamp(3)\", from: :\"timestamp(3)\"",
+          "@type, null: true, from: {@type, null: false}",
+          "Ecto.Enum, comment: \"new\", from: {Ecto.Enum, comment: \"old\"}",
+          "references(:a, validate: false), from: references(:b)",
+          "references(:a, type: :uuid, validate: false), from: :uuid"
+        ] do
+      assert [] == parse_in_alter("modify :size, #{options}"), options
+    end
+  end
+
+  test "detects column type changed if it is not the same" do
+    for options <- [
+          ":text",
+          ":text, null: true",
+          ":text, from: :string",
+          ":bigint, null: true, from: {:integer, null: false}",
+          ":string, size: 50, from: :string",
+          ":string, size: 50, from: {:string, size: 100}",
+          ":string, from: {:string, size: 100}",
+          ":decimal, precision: 10, scale: 4, from: {:decimal, precision: 10, scale: 2}",
+          ":text, collation: \"C\", from: :text",
+          "{:array, :text}, from: {:array, :string}",
+          ":text, from: type",
+          "type, from: :text",
+          ":text, from: nil",
+          ":text, options",
+          ":text, [from: :text] ++ options",
+          ":text, [{:from, :text} | options]",
+          ":text, Keyword.merge(options, from: :text)",
+          ":text, [size(), from: :text]",
+          ":text, from: {:text, [size()]}",
+          "references(:a, [validate: false] ++ options), from: references(:b)",
+          "references(:a, validate: false), from: :bigint",
+          "references(:a, type: :uuid, validate: false), from: references(:b)"
+        ] do
+      assert [column_type_changed: 2] == parse_in_alter("modify :size, #{options}"), options
+    end
+  end
+
   test "detects not null constraint added to column" do
     ast = string_to_ast("modify :cookbook_id, :integer, null: false")
     assert [column_type_changed: 1, not_null_added: 1] == AstParser.parse(ast)
@@ -65,7 +112,7 @@ defmodule ExcellentMigrations.AstParserTest do
       )
 
     assert [column_type_changed: 2, column_reference_added: 2] == AstParser.parse(ast1)
-    assert [column_type_changed: 1, column_reference_added: 1] == AstParser.parse(ast2)
+    assert [column_reference_added: 1] == AstParser.parse(ast2)
     assert [column_type_changed: 1, column_reference_added: 1] == AstParser.parse(ast3)
     assert [column_type_changed: 1] == AstParser.parse(ast4)
     assert [column_type_changed: 1] == AstParser.parse(ast5)

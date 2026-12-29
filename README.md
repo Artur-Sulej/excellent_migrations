@@ -261,7 +261,7 @@ Second migration:
 ```elixir
 def change do
   alter table("recipes") do
-    modify :favourite, :boolean, default: false
+    modify :favourite, :boolean, default: false, from: {:boolean, default: nil}
     # This took 0.28 milliseconds for 100 million rows with no fkeys,
   end
 end
@@ -529,7 +529,7 @@ Changing the type of a column may cause the table to be rewritten. During this t
 
 **BAD ❌**
 
-Each `modify` is reported, because usually the current type of the column is not known from the migration. The changes listed below are safe, so you can use [a config comment](#assuring-safety) for them.
+Each `modify` is reported, unless option `from` shows that the type stays the same. The changes listed below are safe too, but they are reported, so use [a config comment](#assuring-safety) for them.
 
 Safe in Postgres:
 
@@ -555,7 +555,18 @@ end
 
 **GOOD ✅**
 
-Take a phased approach:
+If the type stays the same and you change only `NULL` or the default, put the current type in `from`:
+
+```elixir
+def change do
+  alter table("recipes") do
+    modify :title, :string, null: true, from: {:string, null: false}
+    modify :servings, :integer, default: 1, from: {:integer, default: nil}
+  end
+end
+```
+
+Otherwise, take a phased approach:
 
 1. Create a new column
 1. In application code, write to both columns

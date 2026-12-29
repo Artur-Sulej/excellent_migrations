@@ -98,7 +98,7 @@ defmodule ExcellentMigrations.AstParser do
     type = if is_list(args), do: Enum.at(args, 1)
     options = if is_list(args), do: Enum.at(args, 2)
 
-    danger(:column_type_changed, meta) ++
+    danger(not same_type?(type, options) && :column_type_changed, meta) ++
       reference(type, meta) ++
       danger(Options.get(options, :null) == false && :not_null_added, meta)
   end
@@ -209,6 +209,36 @@ defmodule ExcellentMigrations.AstParser do
 
   defp required?(%{default: default} = column),
     do: column.not_null? and default in [:error, {:ok, nil}]
+
+  # Tells if option `from` shows that only `NULL`, a default, a comment or a reference is changed.
+  # Options that can't be read from the code may have e.g. a size.
+  defp same_type?(type, options) do
+    {old_type, old_options} =
+      case Options.get(options, :from) do
+        {type, options} when is_list(options) -> {type, options}
+        type -> {type, []}
+      end
+
+    old_type != nil and Keyword.keyword?(options) and Keyword.keyword?(old_options) and
+      column_type(type, options) == column_type(old_type, old_options)
+  end
+
+  # Returns everything that has an impact on the type, e.g. also its size
+  defp column_type(type, options) do
+    options = Keyword.drop(options, [:comment, :default, :from, :null])
+
+    Macro.prewalk({referenced_type(type), Enum.sort(options)}, fn code_part ->
+      Macro.update_meta(code_part, fn _ -> [] end)
+    end)
+  end
+
+  defp referenced_type({:references, _, [_table]}), do: :reference
+
+  defp referenced_type({:references, _, [_table, options]} = reference) do
+    if Keyword.keyword?(options), do: options[:type] || :reference, else: reference
+  end
+
+  defp referenced_type(type), do: type
 
   defp reference({:references, _, args}, meta) do
     options = if is_list(args), do: Enum.at(args, 1)

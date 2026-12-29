@@ -63,11 +63,11 @@ defmodule ExcellentMigrations.DangerExplanations do
     },
     column_type_changed: %{
       why:
-        "The whole table may be rewritten. It blocks writes, and in Postgres reads too. It's safe if " <>
-          "the type stays the same, e.g. when you only set a default. Some other changes are safe " <>
-          "too, e.g. from varchar to text in Postgres.",
+        "The whole table may be rewritten. It blocks writes, and in Postgres reads too. Some changes " <>
+          "are safe, e.g. from varchar to text in Postgres.",
       fix:
-        "If this change is not safe, it takes several deployments: add a new column, write to both, " <>
+        "If the type stays the same, e.g. you only set a default, add it as `from: :old_type`. Then " <>
+          "it's not reported. If the change is not safe, it takes several deployments: add a new column, write to both, " <>
           "backfill it, read from the new one, and then remove the old one.",
       section: "changing-the-type-of-a-column"
     },

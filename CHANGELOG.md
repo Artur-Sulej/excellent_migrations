@@ -15,6 +15,8 @@
   only because they block a large table for long are not reported for these tables
 
 ### Changed
+- `modify` is no longer reported as `column_type_changed` if option `from` shows that the type stays the same, e.g.
+  `modify :size, :integer, null: true, from: {:integer, null: false}`
 - Safe SQL is no longer reported as `raw_sql_executed`: `ALTER TABLE ... VALIDATE CONSTRAINT`, setting timeouts
   and other session settings, `COMMENT ON`, `CREATE EXTENSION`, `CREATE SCHEMA`, `CREATE TYPE`, and a
   simple `SELECT` that only reads data

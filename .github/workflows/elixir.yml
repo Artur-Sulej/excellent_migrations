@@ -9,13 +9,22 @@ on:
 
 jobs:
   build:
-    name: Build and test (Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }})
+    name: Build and test (Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }}${{ matrix.os == 'windows-latest' && ', Windows' || '' }})
     runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Erlang 24 is not built for newer versions of Ubuntu, and newer Credo needs Elixir 1.13
+          - elixir: '1.11.4'
+            otp: '24.3'
+            os: 'ubuntu-22.04'
+            credo: '1.6.7'
+          - elixir: '1.12.3'
+            otp: '24.3'
+            os: 'ubuntu-22.04'
+            credo: '1.6.7'
           # Erlang 25 is not built for newer versions of Ubuntu
           - elixir: '1.13.4'
             otp: '25.3'
@@ -24,6 +33,9 @@ jobs:
             otp: '26.0'
           - elixir: '1.20.5'
             otp: '29.2'
+          - elixir: '1.20.5'
+            otp: '29.2'
+            os: 'windows-latest'
 
     steps:
       - uses: actions/checkout@v7
@@ -40,5 +52,10 @@ jobs:
           restore-keys: ${{ runner.os }}-mix-
       - name: Install dependencies
         run: mix deps.get
+      - name: Use an older version of Credo
+        if: matrix.credo
+        run: |
+          sed -i 's/{:credo, "[^"]*"/{:credo, "${{ matrix.credo }}"/' mix.exs
+          mix deps.update credo
       - name: Run tests
         run: mix test

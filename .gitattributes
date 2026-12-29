@@ -1,0 +1,2 @@
+# Tests read files of this repository, so lines have to end the same way in Windows too
+* text=auto eol=lf

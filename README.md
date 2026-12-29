@@ -1417,7 +1417,7 @@ Files without a timestamp in the name, e.g. `helpers.exs`, are skipped then too,
 Everyone is encouraged and welcome to help improve this project. Here are a few ways you can help:
 
 - Give feedback – your opinion matters
-- [Submit pull request](https://github.com/Artur-Sulej/excellent_migrations/pulls)
+- [Submit pull request](https://github.com/Artur-Sulej/excellent_migrations/pulls), see [CONTRIBUTING.md](https://github.com/Artur-Sulej/excellent_migrations/blob/master/CONTRIBUTING.md)
 - [Suggest feature](https://github.com/Artur-Sulej/excellent_migrations/issues)
 - [Report bug](https://github.com/Artur-Sulej/excellent_migrations/issues)
 - Improve documentation

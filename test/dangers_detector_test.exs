@@ -642,6 +642,125 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              DangersDetector.detect_dangers(Code.string_to_quoted!(source_code), source_code)
   end
 
+  describe "small tables" do
+    @on_size """
+    create index(:dumplings, [:dough])
+    create constraint(:dumplings, :positive_size, check: "size > 0")
+    alter table(:dumplings) do
+      add :a, :integer, default: 1
+      add :b, :uuid, default: fragment("gen_random_uuid()")
+      add :c, :integer, default: @default
+      add :d, :bigserial
+      add :e, references(:fillings)
+      add :f, :integer, generated: "ALWAYS AS (size * 2) STORED"
+    end
+    drop index(:dumplings, [:size]), mode: :cascade
+    create index(:dumplings, ["(lower(name))"])
+    """
+
+    @enabled [enable_checks: [:index_dropped]]
+
+    test "skip dangers that depend on the size of the table" do
+      for database <- [[engine: :postgres, version: 10], [engine: :mysql], nil],
+          names <- [[:dumplings], ["dumplings"], [:sauces, "dumplings"]] do
+        config = [database: database] ++ @enabled
+        assert [] != detect_dangers(@on_size, config)
+        assert [] == detect_dangers(@on_size, [small_tables: names] ++ config)
+      end
+
+      prefix = String.replace(@on_size, "table(:dumplings)", ~s|table("dumplings", prefix: :a)|)
+      assert [] == detect_dangers(prefix, [small_tables: [:dumplings]] ++ @enabled)
+    end
+
+    test "don't skip a validation that keeps a small table locked" do
+      source_code = """
+      create constraint(:dumplings, :a, check: "b > 0", validate: false)
+      execute "ALTER TABLE large VALIDATE CONSTRAINT c", ""
+      """
+
+      assert [constraint_validated_in_same_migration: 2] ==
+               detect_dangers(source_code, small_tables: [:dumplings])
+    end
+
+    test "don't skip other dangers" do
+      source_code = """
+      alter table(:dumplings) do
+        remove :size
+        add :number, :integer, null: false
+        add :details, :json
+        modify :g, :integer, null: false, from: :string
+        execute "DROP TABLE sauces"
+      end
+      create index(:dumplings, [:a, :b, :c, :d])
+      rename table(:dumplings), :taste, to: :flavour
+      rename table(:dumplings), to: table(:momo)
+      drop table(:dumplings)
+      create index(:dumplings, [:dough], concurrently: true)
+      """
+
+      assert [
+               column_removed: 2,
+               json_column_added: 4,
+               column_type_changed: 5,
+               not_null_added: 5,
+               raw_sql_executed: 6,
+               required_column_added: 3,
+               many_columns_index: 8,
+               column_renamed: 9,
+               table_renamed: 10,
+               table_dropped: 11,
+               index_concurrently_without_disable_migration_lock: 12,
+               index_concurrently_without_disable_ddl_transaction: 12
+             ] == detect_dangers(source_code, small_tables: [:dumplings])
+    end
+
+    test "don't skip dangers in other tables" do
+      for names <- [nil, [], [:sauces], [:Dumplings], ["archive.dumplings"], [:fillings]] do
+        assert detect_dangers(@on_size, @enabled) ==
+                 detect_dangers(@on_size, [small_tables: names] ++ @enabled)
+      end
+
+      source_code = """
+      alter table(:dumplings), do: add(:size, :bigserial)
+      alter table(:sauces), do: add(:size, :bigserial)
+      create index(@table, [:size])
+      alter table(@table), do: add(:size, :bigserial)
+      create index(:sauces, [:size])
+      """
+
+      assert [
+               column_volatile_default: 2,
+               index_not_concurrently: 3,
+               column_volatile_default: 4,
+               index_not_concurrently: 5
+             ] == detect_dangers(source_code, small_tables: [:dumplings])
+    end
+
+    test "raise if they are not a list of names" do
+      for names <- [:dumplings, "dumplings", [nil], [1], [["dumplings"]], [{:dumplings, true}]] do
+        assert_raise ArgumentError,
+                     ~r/invalid :small_tables .*: #{Regex.escape(inspect(names))}/,
+                     fn ->
+                       detect_dangers(@on_size, small_tables: names)
+                     end
+      end
+    end
+
+    test "have all skipped types listed in README" do
+      [_, section] = "README.md" |> File.read!() |> String.split("\n## Small tables\n")
+      [section, _] = String.split(section, "\n## Checking `down`\n")
+      listed = ~r/^- `(\w+)`$/m |> Regex.scan(section, capture: :all_but_first) |> List.flatten()
+
+      skipped =
+        for {type, _line} <-
+              detect_dangers(@on_size, [database: [engine: :postgres, version: 10]] ++ @enabled),
+            uniq: true,
+            do: Atom.to_string(type)
+
+      assert Enum.sort(skipped) == listed
+    end
+  end
+
   describe "optional checks" do
     @source_code """
     create table(:dumplings) do

@@ -11,6 +11,8 @@
   created with `create(index)` or `Enum.each(indexes, &create/1)`. Each `index(...)` outside of `down` counts
 - Detecting a constraint validated in the same migration that adds it with `validate: false`, or that changes any
   table before. The table stays locked during the validation then
+- Config option `small_tables`, e.g. `small_tables: [:countries, :currencies]`. Operations that are dangerous
+  only because they block a large table for long are not reported for these tables
 
 ### Changed
 - Safe SQL is no longer reported as `raw_sql_executed`: `ALTER TABLE ... VALIDATE CONSTRAINT`, setting timeouts

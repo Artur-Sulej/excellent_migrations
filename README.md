@@ -161,7 +161,7 @@ Best practices:
 - [Dropping an index](#dropping-an-index)
 - [Irreversible migration](#irreversible-migration)
 
-You can also [disable specific checks](#disable-checks).
+You can also [disable specific checks](#disable-checks) and list [small tables](#small-tables), for which most of these operations are safe.
 
 ### Removing a column
 
@@ -1183,6 +1183,28 @@ Some checks are a matter of preference, so they are turned off by default. Turn 
 ```elixir
 config :excellent_migrations, enable_checks: [:index_dropped, :migration_not_reversible, :string_column_added]
 ```
+
+## Small tables
+
+Many operations are dangerous only because they block a large table for a long time. If a table is small and stays small, e.g. a list of countries, they take milliseconds. List such tables in config:
+
+```elixir
+config :excellent_migrations, small_tables: [:countries, "currencies"]
+```
+
+These dangers are not reported for them:
+
+- `check_constraint_added`
+- `column_added_with_default`
+- `column_reference_added`
+- `column_volatile_default`
+- `generated_column_added`
+- `index_dropped`
+- `index_not_concurrently`
+
+Other dangers don't depend on the size of a table, so they are still reported. For example, removing a column breaks running instances of the application also if there is only one row. So can changing its type or setting `NOT NULL`, if they save values that are not allowed anymore.
+
+Tables are matched by name, no matter what `prefix` they have. Names that can't be read from the code, e.g. `table(@name)`, and raw SQL are checked as usual.
 
 ## Checking `down`
 

@@ -13,6 +13,7 @@ defmodule ExcellentMigrations.DangersDetector do
     IndexParser,
     PipelinesParser,
     ReversibilityParser,
+    SmallTables,
     ValidationParser
   }
 
@@ -58,8 +59,9 @@ defmodule ExcellentMigrations.DangersDetector do
       It can be obtained e.g. via `Code.string_to_quoted!/1`.
     * `source_code` is source code of the same migration. Config comments are read from it.
     * `opts` is an optional keyword list. It overrides application env of `:excellent_migrations`.
-      Used options are `:check_down`, `:database`, `:enable_checks` and `:skip_checks`. There is also
-      `:path` of the migration, used only in warnings about config comments.
+      Used options are `:check_down`, `:database`, `:enable_checks`, `:skip_checks` and
+      `:small_tables`. There is also `:path` of the migration, used only in warnings about config
+      comments.
   ## Examples
       iex> source_code = \"""
       ...> alter table("dumplings") do
@@ -101,9 +103,10 @@ defmodule ExcellentMigrations.DangersDetector do
     checked_ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
     checked_ast = IndexParser.assume_created(checked_ast)
 
+    small_tables = SmallTables.read(config[:small_tables])
     check_reversibility? = :migration_not_reversible in Keyword.get(config, :enable_checks, [])
 
-    AstParser.parse(checked_ast) ++
+    AstParser.parse(checked_ast, small_tables) ++
       IndexParser.parse_migration(checked_ast) ++
       ValidationParser.parse(checked_ast) ++
       if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])

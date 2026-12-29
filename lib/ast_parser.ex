@@ -1,6 +1,14 @@
 defmodule ExcellentMigrations.AstParser do
   @moduledoc false
-  alias ExcellentMigrations.{DefaultParser, IndexParser, NewTables, Options, SqlParser}
+
+  alias ExcellentMigrations.{
+    DefaultParser,
+    IndexParser,
+    NewTables,
+    Options,
+    SmallTables,
+    SqlParser
+  }
 
   @add_functions [:add, :add_if_not_exists]
   @drop_functions [:drop, :drop_if_exists]
@@ -17,27 +25,52 @@ defmodule ExcellentMigrations.AstParser do
 
   @query_functions [:query, :query!, :query_many, :query_many!]
 
+  # They are dangerous only because they take long in a large table
+  @depending_on_size [
+    :check_constraint_added,
+    :column_added_with_default,
+    :column_added_with_expression_default,
+    :column_added_with_unknown_default,
+    :column_reference_added,
+    :column_volatile_default,
+    :expression_index_not_concurrently,
+    :generated_column_added,
+    :index_dropped,
+    :index_not_concurrently
+  ]
+
   # Finds dangers in single operations
-  def parse(ast) do
+  def parse(ast, small_tables \\ []) do
     ast = remove_executed_queries(ast)
 
     # Each function has its own new tables. The initial ones are for code outside of functions.
     outside = NewTables.find(ast)
 
     enter = fn
-      {:def, _, [_, [{:do, body} | _]]} = function, {dangers, _} ->
-        {function, {dangers, NewTables.find(body)}}
+      {:def, _, [_, [{:do, body} | _]]} = function, {dangers, _, small?} ->
+        {function, {dangers, NewTables.find(body), small?}}
+
+      {:alter, _, _} = alter, {dangers, new_tables, _} ->
+        {alter, {dangers, new_tables, SmallTables.changed?(small_tables, alter)}}
 
       code_part, acc ->
         {code_part, acc}
     end
 
-    leave = fn code_part, {dangers, new_tables} ->
-      dangers = Enum.reverse(detect(code_part, new_tables), dangers)
-      {code_part, {dangers, if(match?({:def, _, _}, code_part), do: outside, else: new_tables)}}
+    leave = fn code_part, {dangers, new_tables, small?} ->
+      detected = detect(code_part, new_tables)
+
+      detected =
+        if small? or SmallTables.changed?(small_tables, code_part),
+          do: Enum.reject(detected, fn {type, _line} -> type in @depending_on_size end),
+          else: detected
+
+      new_tables = if match?({:def, _, _}, code_part), do: outside, else: new_tables
+      small? = small? and not match?({:alter, _, _}, code_part)
+      {code_part, {Enum.reverse(detected, dangers), new_tables, small?}}
     end
 
-    {_ast, {dangers, _}} = Macro.traverse(ast, {[], outside}, enter, leave)
+    {_ast, {dangers, _, _}} = Macro.traverse(ast, {[], outside, false}, enter, leave)
     Enum.reverse(dangers)
   end
 

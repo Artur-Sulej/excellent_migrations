@@ -182,8 +182,19 @@ end
 
 Safety can be assured if the application code is first updated to remove references to the column so it's no longer loaded or queried. Then, the column can safely be removed from the table.
 
+1. If the column is `NOT NULL` and has no default, allow `NULL` in it. Otherwise saving new rows fails after the next step, because Ecto doesn't send this column anymore.
 1. Deploy code change to remove references to the field.
 1. Deploy migration change to remove the column.
+
+Migration before the first deployment, only for a `NOT NULL` column without a default. It's safe, because the type stays the same:
+
+```elixir
+def change do
+  alter table("recipes") do
+    modify :no_longer_needed_column, :string, null: true, from: {:string, null: false}
+  end
+end
+```
 
 First deployment:
 
@@ -255,7 +266,7 @@ def change do
 end
 ```
 
-Existing rows have `NULL` in the new column until you [backfill](#backfilling-data) them.
+Existing rows have `NULL` in the new column until you [backfill](#backfilling-data) them. That's why the first migration can't have `null: false`: in Postgres it would fail. You can [set it](#setting-not-null-on-an-existing-column) after the backfill.
 
 Schema change to read the new column:
 
@@ -423,6 +434,38 @@ end
 
 **GOOD ✅**
 
+Change data in a separate migration, in small batches and without a transaction, so that rows are locked only for a moment:
+
+```elixir
+defmodule Cookbook.BackfillRecipes do
+  # excellent_migrations:safety-assured-for-this-file operation_update
+  use Ecto.Migration
+  import Ecto.Query
+
+  @disable_ddl_transaction true
+  @batch_size 1000
+
+  def up, do: backfill(0)
+  def down, do: :ok
+
+  defp backfill(last_id) do
+    query = from r in "recipes", where: r.id > ^last_id, order_by: r.id, limit: @batch_size, select: r.id
+    ids = repo().all(query)
+
+    if ids != [] do
+      # Rows that are already changed are skipped, so it can be run again after an error
+      query = from r in "recipes", where: r.id in ^ids and is_nil(r.new_data)
+      repo().update_all(query, set: [new_data: "some data"])
+      backfill(List.last(ids))
+    end
+  end
+end
+```
+
+Make sure that the migration can be run again. Without a transaction, batches finished before an error are not rolled back. For example, `price * 100` would be applied twice to the same rows, and inserted rows would be duplicated, unless there is a unique index and `on_conflict: :nothing`.
+
+MySQL and MariaDB never run migrations in a transaction, so this applies to all migrations there.
+
 There are several different strategies to perform safe backfilling. [This article](https://fly.io/phoenix-files/backfilling-data) explains them in great details.
 
 ---
@@ -581,6 +624,7 @@ Rename the schema only and all calling code, and don’t rename the table:
 + defmodule Cookbook.DishAlgorithm do
   use Ecto.Schema
 
+  # The name of the table stays the same
   schema "recipes" do
     field :author, :string
     field :preparation_minutes, :integer
@@ -628,6 +672,8 @@ There are two operations occurring:
 
 If these commands are happening at the same time, it obtains a lock on the table as it validates the entire table and fully scans the table. To avoid this full table scan, we can separate the operations.
 
+First correct records that break the constraint. Otherwise each update of such a record fails, also if it changes another column.
+
 It works only in Postgres. In MySQL Ecto changes `validate: false` to `NOT ENFORCED`, so the constraint is not checked at all, also for new records.
 
 In one migration:
@@ -674,12 +720,13 @@ end
 
 **GOOD ✅**
 
-Add a check constraint without validating it, backfill data to satisfy the constraint and then validate it. This will be functionally equivalent.
+First make sure that the application code doesn't save `NULL`, and [backfill](#backfilling-data) existing rows. Then add a check constraint without validating it, and validate it in the next migration. This will be functionally equivalent.
+
+Backfill before adding the constraint. Otherwise each update of a row that still has `NULL` fails, also if it changes another column.
 
 In the first migration:
 
 ```elixir
-# Deployment 1
 def change do
   create constraint("recipes", :favourite_not_null, check: "favourite IS NOT NULL", validate: false)
 end
@@ -687,12 +734,9 @@ end
 
 This will enforce the constraint in all new rows, but not in existing rows until they are updated.
 
-You'll likely need a data migration at this point to ensure that the constraint is satisfied.
-
-Then, in the next deployment's migration, we'll enforce the constraint on all rows:
+Then, in the next migration, we'll enforce the constraint on all rows:
 
 ```elixir
-# Deployment 2
 def change do
   execute "ALTER TABLE recipes VALIDATE CONSTRAINT favourite_not_null", ""
 end
@@ -728,7 +772,7 @@ If your constraint fails, then you should consider backfilling data first to cov
 
 ### Executing SQL directly
 
-Excellent Migrations can’t ensure safety for raw SQL statements. Make really sure that what you’re doing is safe, then use:
+Excellent Migrations can’t ensure safety for raw SQL statements. If Ecto has a function for the same operation, use it, because then it's analyzed. Otherwise make really sure that what you’re doing is safe, then use:
 
 ```elixir
 defmodule Cookbook.ExecuteRawSql do
@@ -774,6 +818,8 @@ end
 The migration may still take a while to run, but reads and updates to rows will continue to work. For example, for 100,000,000 rows it took 165 seconds to run the migration, but SELECTS and UPDATES could occur while it was running.
 
 **Do not have other changes in the same migration**; only create the index concurrently and separate other changes to later migrations.
+
+If creating the index fails, e.g. because of duplicates in a unique index, Postgres leaves an invalid index with the same name. Queries don't use it, and `create_if_not_exists` skips it as if it was fine. Remove it before you run the migration again: `DROP INDEX CONCURRENTLY recipes_slug_index`.
 
 ---
 

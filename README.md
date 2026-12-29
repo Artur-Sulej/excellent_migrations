@@ -38,7 +38,7 @@ There are multiple ways to integrate with Excellent Migrations.
 
 ### Credo check
 
-Excellent Migrations provide custom, ready-to-use check for [Credo](https://github.com/rrrene/credo).
+Excellent Migrations provides a custom, ready-to-use check for [Credo](https://github.com/rrrene/credo).
 
 Add `ExcellentMigrations.CredoCheck.MigrationsSafety` and include your migrations folder in your
 `.credo.exs` file:
@@ -100,6 +100,10 @@ separated with commas:
 
 Running this task will first analyze migrations. If no dangers are detected it will proceed and
 run `mix ecto.migrate`. If there are any, it will log errors and stop.
+
+All migrations are analyzed, also the ones that were already run, so in an existing project set
+[`start_after`](#existing-migrations) first. Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of
+them, only this folder is analyzed.
 
 ### Code
 
@@ -238,6 +242,8 @@ def change do
 end
 ```
 
+Existing rows have `NULL` in the new column until you [backfill](#backfilling-data) them.
+
 Schema change to read the new column:
 
 ```diff
@@ -292,7 +298,7 @@ Creating a new table with such columns is safe, because it does not contain any 
 
 ### Adding a reference or foreign key
 
-Adding a foreign key blocks writes on both tables.
+Adding a foreign key blocks writes on both tables. If the column is added at the same time, Postgres blocks reads from its table too.
 
 **BAD ❌**
 
@@ -307,6 +313,8 @@ end
 
 
 **GOOD ✅**
+
+It works only in Postgres. In MySQL and MariaDB Ecto raises an error for `validate: false` in `references`.
 
 In the first migration
 
@@ -412,7 +420,7 @@ Changing the type of a column may cause the table to be rewritten. During this t
 
 **BAD ❌**
 
-Each `modify` is reported, because the current type of the column is not known from the migration. These changes are safe, so you can use [a config comment](#assuring-safety) for them.
+Each `modify` is reported, because usually the current type of the column is not known from the migration. The changes listed below are safe, so you can use [a config comment](#assuring-safety) for them.
 
 Safe in Postgres:
 
@@ -484,7 +492,7 @@ There is a shortcut: Don't rename the database column, and instead rename the sc
 ```elixir
 # In your schema
 schema "recipes" do
-  field :summary, :text
+  field :summary, :string
 end
 
 
@@ -607,6 +615,8 @@ There are two operations occurring:
 
 If these commands are happening at the same time, it obtains a lock on the table as it validates the entire table and fully scans the table. To avoid this full table scan, we can separate the operations.
 
+It works only in Postgres. In MySQL Ecto changes `validate: false` to `NOT ENFORCED`, so the constraint is not checked at all, also for new records.
+
 In one migration:
 
 ```elixir
@@ -632,7 +642,7 @@ These can be in the same deployment, but ensure there are 2 separate migrations.
 
 ### Setting NOT NULL on an existing column
 
-Setting NOT NULL on an existing column blocks reads and writes while every row is checked.  Just like the Adding a check constraint scenario, there are two operations occurring:
+In Postgres, setting NOT NULL on an existing column blocks reads and writes while every row is checked. Just like in [adding a check constraint](#adding-a-check-constraint), there are two operations occurring:
 
 1. Creating a new constraint for new or updating records
 1. Validating the new constraint for existing records
@@ -651,7 +661,7 @@ end
 
 **GOOD ✅**
 
-Add a check constraint without validating it, backfill data to satiate the constraint and then validate it. This will be functionally equivalent.
+Add a check constraint without validating it, backfill data to satisfy the constraint and then validate it. This will be functionally equivalent.
 
 In the first migration:
 
@@ -662,7 +672,7 @@ def change do
 end
 ```
 
-This will enforce the constraint in all new rows, but not care about existing rows until that row is updated.
+This will enforce the constraint in all new rows, but not in existing rows until they are updated.
 
 You'll likely need a data migration at this point to ensure that the constraint is satisfied.
 
@@ -733,7 +743,7 @@ def change do
 end
 ```
 
-It's safe and not reported for a table created with `create table` in the same function, because nobody uses the table yet.
+It's safe and not reported for a table created with `create table` in the same function (not inside a condition), because nobody uses the table yet.
 
 **GOOD ✅**
 
@@ -748,7 +758,7 @@ def change do
 end
 ```
 
-The migration may still take a while to run, but reads and updates to rows will continue to work. For example, for 100,000,000 rows it took 165 seconds to add run the migration, but SELECTS and UPDATES could occur while it was running.
+The migration may still take a while to run, but reads and updates to rows will continue to work. For example, for 100,000,000 rows it took 165 seconds to run the migration, but SELECTS and UPDATES could occur while it was running.
 
 **Do not have other changes in the same migration**; only create the index concurrently and separate other changes to later migrations.
 
@@ -756,7 +766,7 @@ The migration may still take a while to run, but reads and updates to rows will 
 
 ### Adding an index concurrently without disabling lock or transaction
 
-Concurrently indexes need to set both `@disable_ddl_transaction` and `@disable_migration_lock` to true. [See more](https://hexdocs.pm/ecto_sql/Ecto.Migration.html#index/3-adding-dropping-indexes-concurrently):
+Migrations that add or drop an index concurrently need to set both `@disable_ddl_transaction` and `@disable_migration_lock` to `true`. [See more](https://hexdocs.pm/ecto_sql/Ecto.Migration.html#index/3-adding-dropping-indexes-concurrently):
 
 **BAD ❌**
 
@@ -970,6 +980,8 @@ There are two config comments available:
 * `excellent_migrations:safety-assured-for-next-line <operation_type>`
 * `excellent_migrations:safety-assured-for-this-file <operation_type>`
 
+To mark many operation types, separate them with spaces or commas, or use many comments. A comment without a type does nothing.
+
 Ignoring checks for given line:
 
 ```elixir
@@ -1044,7 +1056,7 @@ config :excellent_migrations, enable_checks: [:index_dropped, :migration_not_rev
 
 ## Checking `down`
 
-Rolling back is usually destructive, so function `down` is not checked by default. Turn it on with:
+Rolling back is usually destructive, so function `down` is not checked by default, unless other code calls it. Turn it on with:
 
 ```elixir
 config :excellent_migrations, check_down: true
@@ -1062,7 +1074,7 @@ Set the database in config if:
 
 - you use an older version
 - you use MariaDB, because it has the same driver as MySQL
-- you have both drivers installed, even if one of them only in some Mix environments. Without config everything that is dangerous in any database is reported then
+- you have both drivers installed, even if one of them only in some Mix environments, or none of them. Without config everything that is dangerous in any database is reported then
 
 ```elixir
 config :excellent_migrations, database: [engine: :postgres, version: "10"]

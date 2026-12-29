@@ -55,6 +55,7 @@ defmodule ExcellentMigrations.DangersDetector do
       It can be obtained e.g. via `Code.string_to_quoted!/1`.
     * `source_code` is source code of the same migration. Config comments are read from it.
     * `opts` is an optional keyword list. It overrides application env of `:excellent_migrations`.
+      Used options are `:check_down`, `:database`, `:enable_checks` and `:skip_checks`.
   ## Examples
       iex> source_code = \"""
       ...> alter table("dumplings") do

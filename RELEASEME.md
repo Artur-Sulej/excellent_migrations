@@ -11,5 +11,6 @@
   git tag v0.X.Y
   mix hex.user auth
   mix hex.publish
+  git push
   git push --tags
 ```

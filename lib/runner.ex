@@ -45,12 +45,12 @@ defmodule ExcellentMigrations.Runner do
   ## Options
     * `:migrations_paths` - optional list of file paths to be checked.
   ## Scope of analysis
-    * If `migrations_paths` are specified, the analysis will be narrowed down to these files only.
-    * If not and application env `:excellent_migrations, :migrations_paths` is set, only migrations
-      from these folders will be chosen.
-    * If not and application env `:excellent_migrations, :start_after` is set, only migrations with
-      timestamp newer than the provided one will be chosen.
-    * If none of the above, all migration files in a project will be analyzed.
+    * If `migrations_paths` are given, only these files are analyzed. Application env is not used to
+      choose files then.
+    * Otherwise all migrations in a project are analyzed, or only the ones from folders set in
+      application env `:excellent_migrations, :migrations_paths`.
+    * If application env `:excellent_migrations, :start_after` is set, only the ones of them with a newer
+      timestamp are analyzed.
 
   """
   @spec check_migrations(migrations_paths: [String.t()]) :: :safe | {:dangerous, [danger]}

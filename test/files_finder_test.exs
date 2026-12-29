@@ -72,6 +72,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
     test "raises on invalid folders" do
       for folders <- [
             "priv/repo/migrations",
+            [],
             ["."],
             ["./"],
             [""],
@@ -79,6 +80,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             [:migrations],
             ["test/example_migrations", :migrations],
             ["priv/[z-a]/migrations"],
+            ["priv/[**/"],
             ["priv/{repo"]
           ] do
         assert_raise ArgumentError, ~r/invalid :migrations_paths/, fn ->
@@ -130,6 +132,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
       File.write!(path, "")
 
       assert [path] == FilesFinder.get_migrations_paths(migrations_paths: [folder])
+      assert [path] == FilesFinder.get_migrations_paths(migrations_paths: [folder <> "/**"])
       refute path in FilesFinder.get_migrations_paths([])
     end
 
@@ -231,6 +234,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
             {"priv/**", "priv/repo", true},
             {"priv/**", "priv", true},
             {"priv/*/migrations", "priv/migrations", false},
+            {"priv?a/migrations", "priv/a/migrations", false},
             {"priv/[^r]*/migrations", "priv/repo/migrations", true},
             {"priv/[^r]*/migrations", "priv/tenant/migrations", false},
             {"priv/a.b/migrations", "priv/a_b/migrations", false},
@@ -243,6 +247,11 @@ defmodule ExcellentMigrations.FilesFinderTest do
         actual = FilesFinder.relevant_file?("#{path}/#{@migration}", migrations_paths: [folder])
         assert expected == actual, "#{folder} #{path}"
       end
+    end
+
+    test "rejects paths that are not valid UTF-8" do
+      config = [migrations_paths: ["priv/repo/migrations"]]
+      refute FilesFinder.relevant_file?("priv/repo/migrations/1_" <> <<255>> <> ".exs", config)
     end
 
     test "accepts only migrations newer than start_after" do

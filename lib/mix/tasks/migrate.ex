@@ -21,7 +21,7 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
         Mix.Task.run("ecto.migrate", args)
 
       {:dangerous, dangers} ->
-        dangers |> MessageGenerator.build_report("error") |> Mix.shell().info()
+        MessageGenerator.print_report(dangers, "error")
         exit({:shutdown, 1})
     end
   end

@@ -32,7 +32,18 @@ defmodule ExcellentMigrations.MessageGenerator do
     table_renamed: "renaming-a-table"
   }
 
-  # Mix tasks print all dangers at once, because `Logger` drops messages above 500 per second
+  # Prints all dangers at once, because `Logger` drops messages above 500 per second
+  def print_report(dangers, level) do
+    report = build_report(dangers, level)
+
+    # A quiet shell, e.g. with `MIX_QUIET=1`, prints only errors. Without the report it wouldn't be
+    # known why the task failed.
+    case Mix.shell() do
+      Mix.Shell.Quiet -> Mix.shell().error(report)
+      shell -> shell.info(report)
+    end
+  end
+
   def build_report(dangers, level) do
     files = dangers |> Enum.uniq_by(& &1.path) |> length()
 

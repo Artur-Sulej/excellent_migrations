@@ -29,6 +29,18 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     assert log =~ "Table renamed in test/example_migrations/20191026103006_rename_table.exs"
   end
 
+  test "prints dangers also if the shell is quiet" do
+    on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
+    Mix.shell(Mix.Shell.Quiet)
+
+    log =
+      capture_io(:stderr, fn ->
+        assert {:shutdown, 1} == catch_exit(CheckSafety.run(["--paths", @dangerous]))
+      end)
+
+    assert log =~ "[warning] Raw sql executed in #{@dangerous}:3"
+  end
+
   test "logs that there are no dangers" do
     log = capture_io(fn -> assert :ok == CheckSafety.run(["--paths", @safe]) end)
     assert log =~ "No dangerous operations detected in migrations."

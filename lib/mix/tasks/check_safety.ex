@@ -26,7 +26,7 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
         Mix.shell().info("No dangerous operations detected in migrations.")
 
       {:dangerous, dangers} ->
-        dangers |> MessageGenerator.build_report("warning") |> Mix.shell().info()
+        MessageGenerator.print_report(dangers, "warning")
         exit({:shutdown, 1})
     end
   end

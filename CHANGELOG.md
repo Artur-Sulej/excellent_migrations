@@ -27,6 +27,7 @@ reported. Set `start_after` to skip the old ones.
 - Volatile default is no longer reported when modifying a column, because it doesn't change existing rows
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`
 - Large migrations are checked faster and no longer crash the mix tasks with a timeout
+- Config comments work after code in the same line and with types separated with commas
 - No longer crashing on an incomplete config comment, e.g. `excellent_migrations:safety-assured raw_sql_executed`
 - Detect fragment defaults when column operations have additional options or share an alter block
 - Operations written as pipelines (e.g. `:recipes |> index([:cuisine]) |> create()`) are now checked

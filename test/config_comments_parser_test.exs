@@ -24,6 +24,26 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
              "Unknown config comment in line 1: safety-assured raw_sql_executed"
   end
 
+  test "ignores comments that only mention the library" do
+    source_code = "# excellent_migrations is a library\n# see excellent_migrations README"
+    assert capture_log(fn -> assert [] == ConfigCommentsParser.parse(source_code) end) == ""
+  end
+
+  test "works for a comment after code" do
+    source_code =
+      ~s|execute("X") # excellent_migrations:safety-assured-for-this-file raw_sql_executed|
+
+    assert [raw_sql_executed: :all] == ConfigCommentsParser.parse(source_code)
+  end
+
+  test "works for types separated with commas, many spaces and tabs" do
+    source_code =
+      "# excellent_migrations: safety-assured-for-next-line  raw_sql_executed,column_renamed,\tnot_null_added\r\n"
+
+    assert [raw_sql_executed: 1, column_renamed: 1, not_null_added: 1] ==
+             ConfigCommentsParser.parse(source_code)
+  end
+
   test "works for kebab case" do
     source_code =
       "    # excellent_migrations:safety-assured-for-next-line raw-sql-executed column_renamed"

@@ -81,12 +81,14 @@ Example credo warnings:
 
 `mix excellent_migrations.check_safety`
 
-This mix task analyzes migrations and logs a warning for each danger detected, with a link to its
+This mix task analyzes migrations and prints a warning for each danger detected, with a link to its
 explanation:
 
 ```
 [warning] Index not concurrently in priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
   https://github.com/Artur-Sulej/excellent_migrations/blob/v0.2.0/README.md#adding-an-index-non-concurrently
+
+Potentially dangerous operations: 1, files: 1
 ```
 
 If any danger is detected, the task exits with code 1, so you can use it in CI. To check only chosen files, list them
@@ -99,7 +101,7 @@ separated with commas:
 `mix excellent_migrations.migrate`
 
 Running this task will first analyze migrations. If no dangers are detected it will proceed and
-run `mix ecto.migrate`. If there are any, it will log errors and stop.
+run `mix ecto.migrate`. If there are any, it will print errors and stop.
 
 All migrations are analyzed, also the ones that were already run, so in an existing project set
 [`start_after`](#existing-migrations) first. Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of

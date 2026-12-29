@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
   # Folders are taken from application env, so tests can't be async
   use ExUnit.Case
-  import ExUnit.CaptureLog
+  import ExUnit.CaptureIO
   alias Mix.Tasks.ExcellentMigrations.CheckSafety
 
   @safe "test/example_migrations/20191026103003_create_table.exs"
@@ -9,12 +9,12 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
 
   test "logs dangers from chosen files and exits with code 1" do
     log =
-      capture_log(fn ->
+      capture_io(fn ->
         assert {:shutdown, 1} ==
                  catch_exit(CheckSafety.run(["--paths", "#{@safe},#{@dangerous}"]))
       end)
 
-    assert log =~ "[warn"
+    assert log =~ "[warning] "
     assert log =~ "Raw sql executed in #{@dangerous}:3\n  https://github.com/Artur-Sulej/"
     refute log =~ @safe
   end
@@ -23,14 +23,14 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     on_exit(fn -> Application.delete_env(:excellent_migrations, :migrations_paths) end)
     Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
 
-    log = capture_log(fn -> assert {:shutdown, 1} == catch_exit(CheckSafety.run([])) end)
+    log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(CheckSafety.run([])) end)
 
     assert log =~ "Raw sql executed in #{@dangerous}:3"
     assert log =~ "Table renamed in test/example_migrations/20191026103006_rename_table.exs"
   end
 
   test "logs that there are no dangers" do
-    log = capture_log(fn -> assert :ok == CheckSafety.run(["--paths", @safe]) end)
+    log = capture_io(fn -> assert :ok == CheckSafety.run(["--paths", @safe]) end)
     assert log =~ "No dangerous operations detected in migrations."
   end
 end

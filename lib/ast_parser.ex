@@ -389,10 +389,19 @@ defmodule ExcellentMigrations.AstParser do
     if literal?(default), do: :column_added_with_default, else: :column_added_with_unknown_default
   end
 
-  defp literal?({sigil_or_string, _, _}) when sigil_or_string in [:<<>>, :sigil_s, :sigil_S],
-    do: true
+  defp literal?({:<<>>, _, _}), do: true
 
-  defp literal?({operator, _, [value]}) when operator in [:-, :+], do: literal?(value)
+  defp literal?({operator, _, [_ | _] = args}) when operator in [:+, :-, :*, :/, :<>, :++],
+    do: literal?(args)
+
+  # They return values, not fragments
+  defp literal?({{:., _, [{:__aliases__, _, [module]}, _function]}, _, _})
+       when module in [:Date, :DateTime, :Decimal, :NaiveDateTime, :Time],
+       do: true
+
+  defp literal?({name, _, [{:<<>>, _, _}, modifiers]}) when is_atom(name) and is_list(modifiers),
+    do: String.starts_with?(Atom.to_string(name), "sigil_")
+
   defp literal?({:%{}, _, pairs}), do: literal?(pairs)
   defp literal?({key, value}), do: literal?(key) and literal?(value)
   defp literal?(list) when is_list(list), do: Enum.all?(list, &literal?/1)

@@ -177,6 +177,47 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              |> Keyword.get(:index_concurrently_without_disable_migration_lock)
   end
 
+  test "reads literal options merged with other ones" do
+    for options <- [
+          ~s([{:default, 1} | opts]),
+          "Keyword.merge([default: 1], opts)",
+          "Keyword.merge(@opts, null: false, default: 1)",
+          "[null: false] ++ [{:default, 1} | opts]"
+        ] do
+      source_code = "alter table(:recipes) do\n  add :size, :integer, #{options}\nend"
+      assert [column_added_with_default: 2] == detect_dangers(source_code), options
+    end
+
+    assert [] ==
+             detect_dangers(
+               "create constraint(:r, :c, Keyword.merge([validate: true], validate: false))"
+             )
+  end
+
+  test "treats all values other than fragments as safe defaults in a newer database" do
+    config = [database: [engine: :postgres, version: 16]]
+
+    for default <- [
+          "~D[2026-01-01]",
+          "~U[2026-01-01 00:00:00Z]",
+          ~S|~s({"a": 1})|,
+          "~w(a b)",
+          "60 * 60 * 24",
+          "-1.5",
+          ~s|"a" <> "b"|,
+          ~s|Decimal.new("0")|,
+          "DateTime.utc_now()"
+        ] do
+      source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
+      assert [] == detect_dangers(source_code, config), default
+    end
+
+    for default <- ["@default", "default()", "Helper.default()", "60 * @minutes", "value"] do
+      source_code = "alter table(:recipes) do\n  add :value, :text, default: #{default}\nend"
+      assert [column_added_with_default: 2] == detect_dangers(source_code, config), default
+    end
+  end
+
   test "treats defaults that can't be read as unsafe for every database version" do
     source_code = """
     @random_uuid fragment("gen_random_uuid()")

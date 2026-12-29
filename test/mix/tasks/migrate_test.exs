@@ -53,6 +53,7 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
 
     assert log =~ "[error] Raw sql executed"
     assert log =~ "    test/example_migrations/20191026103002_execute_raw_sql.exs:3\n"
+    assert log =~ "\nTo skip old migrations, set `start_after` in config: "
     refute_received {:ecto_migrate, _}
   end
 end

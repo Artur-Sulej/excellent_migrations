@@ -39,8 +39,32 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
            You can also read it offline in deps/excellent_migrations/README.md\
            """ ==
              dangers
-             |> MessageGenerator.build_report("warning", "deps/excellent_migrations/README.md")
+             |> MessageGenerator.build_report("warning",
+               local_readme: "deps/excellent_migrations/README.md"
+             )
              |> IO.iodata_to_binary()
+  end
+
+  test "suggests to skip old migrations if there are many of them" do
+    suggestion =
+      "\nTo skip old migrations, set `start_after` in config: " <>
+        "https://github.com/Artur-Sulej/excellent_migrations/blob/v#{@version}/README.md#existing-migrations\n"
+
+    build_report = fn files, opts ->
+      for(
+        file <- 1..files,
+        line <- 1..2,
+        do: %{type: :column_removed, path: "#{file}.exs", line: line}
+      )
+      |> MessageGenerator.build_report("warning", opts)
+      |> IO.iodata_to_binary()
+    end
+
+    assert build_report.(10, start_after?: true) =~ suggestion
+    refute build_report.(9, start_after?: true) =~ suggestion
+    refute build_report.(10, start_after?: false) =~ suggestion
+    refute build_report.(10, []) =~ suggestion
+    assert "existing-migrations" in readme_anchors()
   end
 
   test "README has a real example of a report" do
@@ -52,7 +76,9 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
         [path, line] = String.split(path, ":")
         %{type: :index_not_concurrently, path: path, line: line}
       end
-      |> MessageGenerator.build_report("warning", "deps/excellent_migrations/README.md")
+      |> MessageGenerator.build_report("warning",
+        local_readme: "deps/excellent_migrations/README.md"
+      )
       |> IO.iodata_to_binary()
 
     assert @readme =~ "```\n#{report}\n```"

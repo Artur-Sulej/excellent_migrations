@@ -6,6 +6,8 @@ defmodule ExcellentMigrations.FilesFinder do
   # These folders don't have migrations of the project, and walking them takes most of the time
   @skipped_folders ["_build", "deps", "node_modules"]
 
+  @no_start_after [nil, false, ""]
+
   # All functions take config as an argument, so that tests don't have to change application env.
 
   def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
@@ -26,6 +28,10 @@ defmodule ExcellentMigrations.FilesFinder do
     |> Enum.uniq()
     |> Enum.filter(&created_after?(&1, config[:start_after]))
   end
+
+  # Tells if config option `start_after` is used
+  def start_after?(config \\ Application.get_all_env(:excellent_migrations)),
+    do: config[:start_after] not in @no_start_after
 
   # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
@@ -118,7 +124,7 @@ defmodule ExcellentMigrations.FilesFinder do
   defp folder_exists?(folder),
     do: folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
 
-  defp created_after?(_path, start_after) when start_after in [nil, false, ""], do: true
+  defp created_after?(_path, start_after) when start_after in @no_start_after, do: true
 
   defp created_after?(path, start_after) when is_integer(start_after),
     do: created_after?(path, Integer.to_string(start_after))

@@ -9,7 +9,7 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
       project are checked. See README for config options.
   """
   use Mix.Task
-  alias ExcellentMigrations.{MessageGenerator, Runner}
+  alias ExcellentMigrations.{FilesFinder, MessageGenerator, Runner}
 
   @shortdoc "Detects potentially dangerous operations in DB migrations"
   def run(args) do
@@ -26,7 +26,9 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
         Mix.shell().info("No dangerous operations detected in migrations.")
 
       {:dangerous, dangers} ->
-        MessageGenerator.print_report(dangers, "warning")
+        # Option `--paths` has priority over `start_after`
+        start_after? = params == [] and not FilesFinder.start_after?()
+        MessageGenerator.print_report(dangers, "warning", start_after?: start_after?)
         exit({:shutdown, 1})
     end
   end

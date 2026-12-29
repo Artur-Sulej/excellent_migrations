@@ -21,7 +21,10 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
         Mix.Task.run("ecto.migrate", args)
 
       {:dangerous, dangers} ->
-        MessageGenerator.print_report(dangers, "error")
+        MessageGenerator.print_report(dangers, "error",
+          start_after?: not FilesFinder.start_after?()
+        )
+
         exit({:shutdown, 1})
     end
   end

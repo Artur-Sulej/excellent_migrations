@@ -15,6 +15,7 @@
   only because they block a large table for long are not reported for these tables
 
 ### Changed
+- Mix tasks suggest `start_after` if dangers are found in 10 or more files
 - `modify` is no longer reported as `column_type_changed` if option `from` shows that the type stays the same, e.g.
   `modify :size, :integer, null: true, from: {:integer, null: false}`
 - Safe SQL is no longer reported as `raw_sql_executed`: `ALTER TABLE ... VALIDATE CONSTRAINT`, setting timeouts

@@ -5,9 +5,12 @@ defmodule ExcellentMigrations.MessageGenerator do
   # Links lead to README of the used version, so that they don't break when README changes.
   @readme_url "https://github.com/Artur-Sulej/excellent_migrations/blob/v#{Mix.Project.config()[:version]}/README.md"
 
+  # Most of so many files are probably old migrations that were already run
+  @many_files 10
+
   # Prints all dangers at once, because `Logger` drops messages above 500 per second
-  def print_report(dangers, level) do
-    report = build_report(dangers, level, local_readme())
+  def print_report(dangers, level, opts \\ []) do
+    report = build_report(dangers, level, [local_readme: local_readme()] ++ opts)
 
     # A quiet shell, e.g. with `MIX_QUIET=1`, prints only errors. Without the report it wouldn't be
     # known why the task failed.
@@ -17,8 +20,10 @@ defmodule ExcellentMigrations.MessageGenerator do
     end
   end
 
-  # Each type of danger is explained once, no matter how many times it was found
-  def build_report(dangers, level, local_readme \\ nil) do
+  # Each type of danger is explained once, no matter how many times it was found. Options:
+  # - `local_readme` is a path of README
+  # - `start_after?` tells if config option `start_after` can be suggested
+  def build_report(dangers, level, opts \\ []) do
     types = dangers |> Enum.map(& &1.type) |> Enum.uniq()
     files = dangers |> Enum.uniq_by(& &1.path) |> length()
 
@@ -27,9 +32,17 @@ defmodule ExcellentMigrations.MessageGenerator do
         build_section(type, Enum.filter(dangers, &(&1.type == type)), level)
       end),
       "Potentially dangerous operations: #{length(dangers)}, files: #{files}\n",
+      if(opts[:start_after?] && files >= @many_files,
+        do:
+          "To skip old migrations, set `start_after` in config: #{@readme_url}#existing-migrations\n",
+        else: ""
+      ),
       "Some are reported also after the fix, e.g. a column removed in the second deployment.\n",
       "After you make sure that an operation is safe, mark it as safe: #{@readme_url}#assuring-safety",
-      if(local_readme, do: "\nYou can also read it offline in #{local_readme}", else: "")
+      if(readme = opts[:local_readme],
+        do: "\nYou can also read it offline in #{readme}",
+        else: ""
+      )
     ]
   end
 

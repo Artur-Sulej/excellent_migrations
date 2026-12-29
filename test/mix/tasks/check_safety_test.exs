@@ -31,6 +31,26 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     assert log =~ "    test/example_migrations/20191026103006_rename_table.exs:"
   end
 
+  test "suggests start_after only if it has an effect and is not set" do
+    on_exit(fn ->
+      Application.delete_env(:excellent_migrations, :migrations_paths)
+      Application.delete_env(:excellent_migrations, :start_after)
+    end)
+
+    check = fn args ->
+      capture_io(fn -> assert {:shutdown, 1} == catch_exit(CheckSafety.run(args)) end)
+    end
+
+    Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
+    assert check.([]) =~ "To skip old migrations, set `start_after`"
+
+    all = "test/example_migrations/*.exs" |> Path.wildcard() |> Enum.join(",")
+    refute check.(["--paths", all]) =~ "start_after"
+
+    Application.put_env(:excellent_migrations, :start_after, "2018")
+    refute check.([]) =~ "start_after"
+  end
+
   test "prints dangers also if the shell is quiet" do
     on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
     Mix.shell(Mix.Shell.Quiet)

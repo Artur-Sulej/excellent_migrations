@@ -3,6 +3,14 @@ defmodule ExcellentMigrations.AstNormalizer do
 
   # Prepares AST of a migration, so that the parsers have less forms of code to match.
 
+  # Rewrites `Ecto.Migration.execute(sql)` as `execute(sql)`
+  def remove_module_name(ast) do
+    Macro.postwalk(ast, fn
+      {{:., _, [{:__aliases__, _, [:Ecto, :Migration]}, fun]}, meta, args} -> {fun, meta, args}
+      code_part -> code_part
+    end)
+  end
+
   # Rewrites `a |> b(c)` as `b(a, c)`.
   # `Macro.pipe/3` is not used, because it raises on targets that are not calls, e.g. `a |> 1`.
   def expand_pipes(ast) do

@@ -528,6 +528,7 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"E'it\\'s' \|\| random() \|\| 'x'"|,
           ~S|~s(random(\))|,
           ~S|"#{function}()"|,
+          ~S|~s(#{sql})|,
           ~S|sql|
         ] do
       assert [column_added_with_default: 2, column_volatile_default: 2] ==

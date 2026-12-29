@@ -14,8 +14,8 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
                  catch_exit(CheckSafety.run(["--paths", "#{@safe},#{@dangerous}"]))
       end)
 
-    assert log =~ "[warning] "
-    assert log =~ "Raw sql executed in #{@dangerous}:3\n  https://github.com/Artur-Sulej/"
+    assert log =~ "[warning] Raw sql executed\n  Why: "
+    assert log =~ "\n  Found in:\n    #{@dangerous}:3\n"
     refute log =~ @safe
   end
 
@@ -25,8 +25,10 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
 
     log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(CheckSafety.run([])) end)
 
-    assert log =~ "Raw sql executed in #{@dangerous}:3"
-    assert log =~ "Table renamed in test/example_migrations/20191026103006_rename_table.exs"
+    assert log =~ "Raw sql executed"
+    assert log =~ "    #{@dangerous}:3\n"
+    assert log =~ "Table renamed"
+    assert log =~ "    test/example_migrations/20191026103006_rename_table.exs:"
   end
 
   test "prints dangers also if the shell is quiet" do
@@ -38,7 +40,8 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
         assert {:shutdown, 1} == catch_exit(CheckSafety.run(["--paths", @dangerous]))
       end)
 
-    assert log =~ "[warning] Raw sql executed in #{@dangerous}:3"
+    assert log =~ "[warning] Raw sql executed"
+    assert log =~ "    #{@dangerous}:3\n"
   end
 
   test "logs that there are no dangers" do

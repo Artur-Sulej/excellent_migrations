@@ -36,7 +36,8 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
 
     args = ["--migrations-path", safe, "--migrations-path=#{dangerous}", "--quiet"]
     log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run(args)) end)
-    assert log =~ ~r"Table dropped in .*/dangerous/20191026103000_b.exs:1"
+    assert log =~ "[error] Table dropped"
+    assert log =~ "/dangerous/20191026103000_b.exs:1\n"
     refute_received {:ecto_migrate, _}
 
     Application.put_env(:excellent_migrations, :migrations_paths, [dangerous])
@@ -50,7 +51,8 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
 
     log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run([])) end)
 
-    assert log =~ "[error] Raw sql executed in test/example_migrations/"
+    assert log =~ "[error] Raw sql executed"
+    assert log =~ "    test/example_migrations/20191026103002_execute_raw_sql.exs:3\n"
     refute_received {:ecto_migrate, _}
   end
 end

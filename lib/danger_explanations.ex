@@ -79,6 +79,15 @@ defmodule ExcellentMigrations.DangerExplanations do
       fix: @default_fix,
       section: "column-with-volatile-default"
     },
+    constraint_validated_in_same_migration: %{
+      why:
+        "A change earlier in this migration, e.g. adding a column or a constraint, locks its table until " <>
+          "the whole migration ends. It blocks writes, and usually reads too, while every row is checked.",
+      fix:
+        "Move `ALTER TABLE ... VALIDATE CONSTRAINT ...` to a separate migration. Both can be in the " <>
+          "same deployment.",
+      section: "adding-a-check-constraint"
+    },
     generated_column_added: %{
       why:
         "The value is saved in every row, so the whole table is rewritten. It blocks writes, and in " <>

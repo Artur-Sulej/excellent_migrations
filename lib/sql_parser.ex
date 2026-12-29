@@ -69,19 +69,19 @@ defmodule ExcellentMigrations.SqlParser do
     end
   end
 
-  # Interpolated code, e.g. a name of a table, is replaced with a word
-  defp read(sql) when is_binary(sql), do: {:ok, sql}
+  # Returns text of SQL given as AST. Interpolated code, e.g. a name of a table, is replaced with a word.
+  def read(sql) when is_binary(sql), do: {:ok, sql}
 
-  defp read({:<<>>, _, parts}),
+  def read({:<<>>, _, parts}),
     do: {:ok, Enum.map_join(parts, &if(is_binary(&1), do: &1, else: "interpolated"))}
 
-  defp read({sigil, _, [sql, _modifiers]}) when sigil in [:sigil_s, :sigil_S], do: read(sql)
+  def read({sigil, _, [sql, _modifiers]}) when sigil in [:sigil_s, :sigil_S], do: read(sql)
 
-  defp read({:<>, _, [left, right]}) do
+  def read({:<>, _, [left, right]}) do
     with {:ok, left} <- read(left), {:ok, right} <- read(right), do: {:ok, left <> right}
   end
 
-  defp read(_), do: :unknown
+  def read(_), do: :unknown
 
   defp statements(sql) do
     sql

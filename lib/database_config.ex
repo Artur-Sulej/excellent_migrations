@@ -20,9 +20,10 @@ defmodule ExcellentMigrations.DatabaseConfig do
     }
   }
 
-  # MySQL and MariaDB don't block writes when an index is added, and they don't have `jsonb`. The only
-  # exception is an index on an expression in MySQL.
+  # MySQL and MariaDB don't block writes when an index is added, and they have neither `jsonb` nor
+  # `VALIDATE CONSTRAINT`. The only exception is an index on an expression in MySQL.
   @postgres_specific [
+    :constraint_validated_in_same_migration,
     :index_concurrently_without_disable_ddl_transaction,
     :index_concurrently_without_disable_migration_lock,
     :index_not_concurrently,

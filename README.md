@@ -748,7 +748,7 @@ def change do
 end
 ```
 
-These can be in the same deployment, but ensure there are 2 separate migrations.
+These can be in the same deployment, but ensure there are 2 separate migrations. In one migration the lock from adding the constraint is kept until the end, so writes, and usually reads too, are blocked during the validation. Other changes of a table, e.g. adding a column, keep a lock too, so don't put them before the validation. That's why it's reported as `constraint_validated_in_same_migration`, also for a [foreign key](#adding-a-reference-or-foreign-key).
 
 Exclusion constraints, e.g. `create constraint("bookings", :no_overlap, exclude: "gist (during WITH &&)")`, are reported too, because reads and writes are blocked until every row is checked. Postgres doesn't support `validate: false` for them, so add them when there is little traffic.
 
@@ -1139,6 +1139,7 @@ Possible operation types are:
 * `column_renamed`
 * `column_type_changed`
 * `column_volatile_default`
+* `constraint_validated_in_same_migration`
 * `generated_column_added`
 * `index_concurrently_without_disable_ddl_transaction`
 * `index_concurrently_without_disable_migration_lock`

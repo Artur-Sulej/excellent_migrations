@@ -12,7 +12,8 @@ defmodule ExcellentMigrations.DangersDetector do
     DangersFilter,
     IndexParser,
     PipelinesParser,
-    ReversibilityParser
+    ReversibilityParser,
+    ValidationParser
   }
 
   @type ast :: list | tuple | atom | String.t()
@@ -25,6 +26,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :column_renamed
           | :column_type_changed
           | :column_volatile_default
+          | :constraint_validated_in_same_migration
           | :generated_column_added
           | :index_concurrently_without_disable_ddl_transaction
           | :index_concurrently_without_disable_migration_lock
@@ -103,6 +105,7 @@ defmodule ExcellentMigrations.DangersDetector do
 
     AstParser.parse(checked_ast) ++
       IndexParser.parse_migration(checked_ast) ++
+      ValidationParser.parse(checked_ast) ++
       if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
   end
 

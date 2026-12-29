@@ -9,6 +9,8 @@
   A simple `SELECT` that only reads data is not reported
 - Detecting indexes that are not created directly, e.g. defined in a variable, a list or a function and then
   created with `create(index)` or `Enum.each(indexes, &create/1)`. Each `index(...)` outside of `down` counts
+- Detecting a constraint validated in the same migration that adds it with `validate: false`, or that changes any
+  table before. The table stays locked during the validation then
 
 ### Fixed
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them

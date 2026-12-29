@@ -1026,7 +1026,7 @@ Set the database in config if:
 
 - you use an older version
 - you use MariaDB, because it has the same driver as MySQL
-- you have both drivers installed. Without config everything that is dangerous in any database is reported then
+- you have both drivers installed, even if one of them only in some Mix environments. Without config everything that is dangerous in any database is reported then
 
 ```elixir
 config :excellent_migrations, database: [engine: :postgres, version: "10"]
@@ -1037,7 +1037,7 @@ Supported engines are `:postgres`, `:mysql`, and `:mariadb`. Both options can be
 It affects these checks:
 
 - `column_added_with_default` is reported for older versions. In newer ones it's reported only for defaults that can't be read from the code, e.g. `default: @default`, because they may be volatile, and in MySQL also for maps and expressions in parentheses, e.g. `default: %{}`, because MySQL copies the table for them.
-- [Postgres-specific checks](#checks) are not reported in MySQL and MariaDB. The only exception is an index on an expression in MySQL, e.g. `index("recipes", ["(lower(name))"])`, because adding it blocks writes.
+- [Postgres-specific checks](#checks) are not reported in MySQL and MariaDB. The only exception is an index on an expression in MySQL, e.g. `index("recipes", ["(lower(name))"])`, because adding it blocks writes. Columns that can't be read from the code, e.g. `index("recipes", @columns)`, may be expressions, so they are reported too.
 
 ## Migrations folders
 

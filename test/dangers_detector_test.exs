@@ -262,6 +262,37 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              detect_dangers(source_code, database: [engine: :mysql])
   end
 
+  test "detects indexes in MySQL that may be on expressions" do
+    config = [database: [engine: :mysql]]
+
+    for columns <- [
+          ~S|[:size] ++ ["(lower(name))"]|,
+          ~S|[:size, "(#{sql})"]|,
+          ~S|["(" <> sql]|,
+          "[~s|(lower(name))|]",
+          "~w[(id+1)]",
+          "@columns",
+          "[column]",
+          "[:size | columns]",
+          ~S|["#{column}"]|
+        ] do
+      source_code = "create index(:recipes, #{columns})"
+      assert [index_not_concurrently: 1] == detect_dangers(source_code, config), columns
+    end
+
+    for columns <- [
+          "[:size] ++ [:name]",
+          "~w(name size)a",
+          "~w(name size)",
+          ~S|["name #{direction}"]|,
+          "[desc: :name]",
+          ":name",
+          ~s|"name"|
+        ] do
+      assert [] == detect_dangers("create index(:recipes, #{columns})", config), columns
+    end
+  end
+
   test "treats expressions in parentheses as unsafe defaults in MySQL" do
     detect = fn default, engine, version ->
       detect_dangers(

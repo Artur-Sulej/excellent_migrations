@@ -45,6 +45,14 @@ defmodule ExcellentMigrations.DatabaseConfigTest do
     end
   end
 
+  test "explains that a driver is missing if only a version is configured" do
+    for drivers <- [[], [Postgrex, MyXQL]] do
+      assert_raise ArgumentError, ~r/exactly one of `postgrex` and\n`myxql`/, fn ->
+        reject_with_drivers(@dangers, [version: "10"], drivers)
+      end
+    end
+  end
+
   test "uses the installed driver if only a version is configured" do
     assert @dangers == reject_with_drivers(@dangers, [version: "10"], [Postgrex])
     assert @dangers_when_safe == reject_with_drivers(@dangers, [version: "16"], [Postgrex])

@@ -2,7 +2,7 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
   @moduledoc """
   Runs `ecto.migrate` task only if no dangerous operations were detected in migrations.
 
-  Otherwise it logs an error for each of them and exits with code 1.
+  Otherwise it prints an error for each of them and exits with code 1.
 
   All migrations are checked, also the ones that were already run. Use config option `start_after` to
   skip them.
@@ -12,21 +12,16 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
   don't change what is checked.
   """
   use Mix.Task
-  require Logger
+  alias ExcellentMigrations.{FilesFinder, MessageGenerator, Runner}
 
   @shortdoc "Runs `ecto.migrate` if migrations are safe"
   def run(args) do
-    case args |> runner_options() |> ExcellentMigrations.Runner.check_migrations() do
+    case args |> runner_options() |> Runner.check_migrations() do
       :safe ->
         Mix.Task.run("ecto.migrate", args)
 
       {:dangerous, dangers} ->
-        Enum.each(dangers, fn danger ->
-          danger
-          |> ExcellentMigrations.MessageGenerator.build_message()
-          |> Logger.error()
-        end)
-
+        dangers |> MessageGenerator.build_report("error") |> Mix.shell().info()
         exit({:shutdown, 1})
     end
   end
@@ -40,7 +35,7 @@ defmodule Mix.Tasks.ExcellentMigrations.Migrate do
         []
 
       folders ->
-        [migrations_paths: ExcellentMigrations.FilesFinder.get_paths_from_folders(folders)]
+        [migrations_paths: FilesFinder.get_paths_from_folders(folders)]
     end
   end
 end

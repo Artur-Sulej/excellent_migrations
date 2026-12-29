@@ -7,7 +7,7 @@ end
 defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
   # The task takes folders only from application env, so tests can't be async
   use ExUnit.Case
-  import ExUnit.CaptureLog
+  import ExUnit.CaptureIO
   alias Mix.Tasks.ExcellentMigrations.Migrate
 
   setup do
@@ -35,7 +35,7 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
     Application.put_env(:excellent_migrations, :migrations_paths, [safe])
 
     args = ["--migrations-path", safe, "--migrations-path=#{dangerous}", "--quiet"]
-    log = capture_log(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run(args)) end)
+    log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run(args)) end)
     assert log =~ ~r"Table dropped in .*/dangerous/20191026103000_b.exs:1"
     refute_received {:ecto_migrate, _}
 
@@ -48,7 +48,7 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
   test "logs dangers and doesn't run ecto.migrate" do
     Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
 
-    log = capture_log(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run([])) end)
+    log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run([])) end)
 
     assert log =~ "[error] Raw sql executed in test/example_migrations/"
     refute_received {:ecto_migrate, _}

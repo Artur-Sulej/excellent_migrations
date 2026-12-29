@@ -16,6 +16,17 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
            """
   end
 
+  test "builds a report with all dangers" do
+    dangers =
+      for line <- 1..600, do: %{type: :column_removed, path: "a#{rem(line, 3)}.exs", line: line}
+
+    report = dangers |> MessageGenerator.build_report("warning") |> IO.iodata_to_binary()
+
+    assert String.starts_with?(report, "[warning] Column removed in a1.exs:1\n  https://")
+    assert 600 == report |> String.split("[warning] ") |> tl() |> length()
+    assert String.ends_with?(report, "\n\nPotentially dangerous operations: 600, files: 3")
+  end
+
   test "links lead to existing README sections" do
     for type <- danger_types() do
       message = MessageGenerator.build_message(%{type: type, path: "migration.exs", line: 1})

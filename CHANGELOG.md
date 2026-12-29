@@ -16,9 +16,10 @@ reported. Set `start_after` to skip the old ones.
 - Detecting stored generated columns and identity columns added to an existing table
 - Detecting `:serial` and `:bigserial` columns added to an existing table
 - Config option `migrations_paths` to choose which folders are checked
-- Messages logged by mix tasks have a link to the explanation of the danger
+- Messages printed by mix tasks have a link to the explanation of the danger
 
 ### Changed
+- Mix tasks print to standard output instead of using `Logger`
 - Column with a constant default, e.g. `default: false`, is reported only if the configured database is
   older than Postgres 11, MySQL 8.0.12 or MariaDB 10.3.2
 - Indexes and `json` columns are no longer reported in MySQL and MariaDB, apart from indexes on
@@ -30,7 +31,10 @@ reported. Set `start_after` to skip the old ones.
 - Defaults that are the same for all rows, e.g. `fragment("now()")`, are no longer reported as volatile
 - Volatile default is no longer reported when modifying a column, because it doesn't change existing rows
 - No longer crashing when options are not a literal keyword list, e.g. `create index(:recipes, [:cuisine], opts)`
+- Mix tasks print all dangers. Only the first 500 were printed before, because `Logger` drops the rest
+- Migrations are found a few times faster in projects with `node_modules`
 - Large migrations are checked faster and no longer crash the mix tasks with a timeout
+- No longer crashing if the value of deprecated `@safety_assured` can't be read, e.g. `@safety_assured @dangers`
 - Config comments work after code in the same line and with types separated with commas
 - No longer crashing on an incomplete config comment, e.g. `excellent_migrations:safety-assured raw_sql_executed`
 - Detect fragment defaults when column operations have additional options or share an alter block

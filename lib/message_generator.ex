@@ -32,6 +32,16 @@ defmodule ExcellentMigrations.MessageGenerator do
     table_renamed: "renaming-a-table"
   }
 
+  # Mix tasks print all dangers at once, because `Logger` drops messages above 500 per second
+  def build_report(dangers, level) do
+    files = dangers |> Enum.uniq_by(& &1.path) |> length()
+
+    [
+      Enum.map(dangers, &["[", level, "] ", build_message(&1), "\n"]),
+      "\nPotentially dangerous operations: #{length(dangers)}, files: #{files}"
+    ]
+  end
+
   def build_message(%{type: type, path: path, line: line}) do
     "#{build_message(type)} in #{path}:#{line}\n  #{build_link(type)}"
   end

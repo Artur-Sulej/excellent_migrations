@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+### Removed
+- Module attribute `@safety_assured`, deprecated since version 0.1.3. Migrations that still have it are
+  reported again. Replace it with a config comment that lists types of operations, e.g.
+  `# excellent_migrations:safety-assured-for-this-file raw_sql_executed`. Comments don't have `all`, so to
+  replace `:all` list all types that are reported, separated with spaces
+
 ## [0.2.2] - 2026-12-29
 ### Added
 - Warning about unknown types in config comments, e.g. `index_not_concurently`, with a suggestion of a
@@ -131,7 +138,8 @@ reported. Set `start_after` to skip the old ones.
 ### Added
 - First release!
 
-[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.10...v0.2.0

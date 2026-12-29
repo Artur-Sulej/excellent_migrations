@@ -174,11 +174,11 @@ defmodule ExcellentMigrations.FilesFinderTest do
     end
 
     test "accepts only migrations newer than start_after" do
-      for start_after <- ["20191026103001", "20191026", "2019"] do
+      for start_after <- ["20191026103001", "20191026", "2019", 20_191_026_103_001] do
         assert relevant_file?(@migration, start_after)
       end
 
-      for start_after <- ["20191026103002", "20191027", "2020"] do
+      for start_after <- ["20191026103002", "20191027", "2020", 20_191_026_103_002] do
         refute relevant_file?(@migration, start_after)
       end
     end

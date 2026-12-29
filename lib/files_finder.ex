@@ -6,7 +6,7 @@ defmodule ExcellentMigrations.FilesFinder do
 
   def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
     config[:migrations_paths]
-    |> validate!()
+    |> read_folders()
     |> find_files()
     |> Enum.uniq()
     |> Enum.filter(&(!dependency?(&1) && created_after?(&1, config[:start_after])))
@@ -15,7 +15,7 @@ defmodule ExcellentMigrations.FilesFinder do
   # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
     !dependency?(path) &&
-      in_migrations_folder?(path, validate!(config[:migrations_paths])) &&
+      in_migrations_folder?(path, read_folders(config[:migrations_paths])) &&
       created_after?(path, config[:start_after])
   end
 
@@ -39,10 +39,10 @@ defmodule ExcellentMigrations.FilesFinder do
       Logger.warning("Folder #{folder} doesn't exist. Check :migrations_paths in config.")
     end
 
-    Enum.flat_map(folders, &search(normalize(&1) <> "/**/*.exs"))
+    Enum.flat_map(folders, &search(&1 <> "/**/*.exs"))
   end
 
-  defp folder_exists?(folder), do: folder |> normalize() |> search() |> Enum.any?(&File.dir?/1)
+  defp folder_exists?(folder), do: folder |> search() |> Enum.any?(&File.dir?/1)
 
   # The same as `Path.wildcard("**/" <> pattern)`, but doesn't waste time on dependencies
   defp search(pattern) do
@@ -59,13 +59,13 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp in_migrations_folder?(path, folders) do
     Enum.any?(folders, fn folder ->
-      Regex.match?(~r/(^|\/)#{wildcard_to_regex(normalize(folder) <> "/")}/u, path)
+      Regex.match?(~r/(^|\/)#{wildcard_to_regex(folder <> "/")}/u, path)
     end)
   end
 
   # Works the same way as `Path.wildcard/1`
   defp wildcard_to_regex(wildcard) do
-    ~r/\*\*\/|\*+|\?|\[[^\]]*\]|\{[^}]*\}|[^*?\[{]+|./u
+    ~r/\*\*\/|\*+|\?|\[[^\]]*\]|[^*?\[]+|./u
     |> Regex.scan(wildcard)
     |> Enum.map_join(fn
       # No folders match it too
@@ -73,19 +73,8 @@ defmodule ExcellentMigrations.FilesFinder do
       ["*" <> _] -> "[^/]*"
       ["?"] -> "[^/]"
       ["[" <> characters] -> "[" <> String.replace(characters, ["^", "\\"], &("\\" <> &1))
-      ["{" <> alternatives] -> alternatives_to_regex(alternatives)
       [text] -> Regex.escape(text)
     end)
-  end
-
-  defp alternatives_to_regex(alternatives) do
-    regex =
-      alternatives
-      |> String.trim_trailing("}")
-      |> String.split(",")
-      |> Enum.map_join("|", &wildcard_to_regex/1)
-
-    "(?:#{regex})"
   end
 
   # Handles e.g. "./priv/repo/migrations/" and absolute paths
@@ -101,13 +90,35 @@ defmodule ExcellentMigrations.FilesFinder do
     end
   end
 
-  defp validate!(nil), do: nil
+  defp read_folders(nil), do: nil
 
-  defp validate!(folders) do
+  defp read_folders(folders) do
     if is_list(folders) and Enum.all?(folders, &(is_binary(&1) and &1 != "")) do
-      folders
+      for folder <- folders,
+          folder <- expand_braces(folder),
+          do: folder |> normalize() |> validate!()
     else
       raise ArgumentError, error_message(folders)
+    end
+  end
+
+  # Rewrites `{a,b/c}/migrations` as `a/migrations` and `b/c/migrations`. `Path.wildcard/1` doesn't
+  # support braces with a slash.
+  defp expand_braces(folder) do
+    case Regex.run(~r/^(.*?)\{([^{}]*)\}(.*)$/u, folder) do
+      [_, before, alternatives, rest] ->
+        alternatives |> String.split(",") |> Enum.flat_map(&expand_braces(before <> &1 <> rest))
+
+      nil ->
+        [folder]
+    end
+  end
+
+  # E.g. `[z-a]` is not a valid set of characters
+  defp validate!(folder) do
+    case Regex.compile(wildcard_to_regex(folder), "u") do
+      {:ok, _regex} -> folder
+      {:error, _reason} -> raise ArgumentError, error_message(folder)
     end
   end
 

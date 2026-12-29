@@ -79,6 +79,9 @@ defmodule ExcellentMigrations.FilesFinder do
 
   # Handles e.g. "./priv/repo/migrations/" and absolute paths
   defp normalize(folder) do
+    # Elixir 1.11 doesn't make the path of the project itself relative
+    folder = if Path.expand(folder) == File.cwd!(), do: ".", else: folder
+
     folder
     |> Path.relative_to_cwd()
     |> Path.split()

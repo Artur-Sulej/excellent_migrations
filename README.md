@@ -107,6 +107,17 @@ separated with commas:
 
 `mix excellent_migrations.check_safety --paths priv/repo/migrations/20211024133700_create_recipes.exs`
 
+### GitHub Actions
+
+With option `--format github` each warning is also shown next to its line of code in the pull request:
+
+```yaml
+- name: Check migrations
+  run: mix excellent_migrations.check_safety --format github
+```
+
+GitHub shows at most 10 warnings from one step. The log always has all of them.
+
 ### migration task
 
 `mix excellent_migrations.migrate`

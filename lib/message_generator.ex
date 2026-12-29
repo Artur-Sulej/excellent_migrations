@@ -46,6 +46,25 @@ defmodule ExcellentMigrations.MessageGenerator do
     ]
   end
 
+  # Commands that GitHub Actions shows as warnings next to lines of code in a pull request. Paths are
+  # absolute, because GitHub makes them relative to the repository, also if the project is in its folder.
+  # https://docs.github.com/actions/reference/workflow-commands-for-github-actions
+  def build_github_warnings(dangers) do
+    for %{type: type, path: path, line: line} <- dangers do
+      %{why: why, fix: fix} = DangerExplanations.fetch!(type)
+
+      file =
+        path
+        |> Path.expand()
+        |> escape()
+        |> String.replace(":", "%3A")
+        |> String.replace(",", "%2C")
+
+      message = escape("#{why}\nFix: #{fix}\nMore: #{build_link(type)}")
+      "::warning file=#{file},line=#{line},title=#{build_title(type)}::#{message}\n"
+    end
+  end
+
   # For Credo, which shows each danger separately
   def build_message(type) do
     %{why: why, fix: fix} = DangerExplanations.fetch!(type)
@@ -66,6 +85,13 @@ defmodule ExcellentMigrations.MessageGenerator do
       Enum.map(dangers, &"    #{&1.path}:#{&1.line}\n"),
       "\n"
     ]
+  end
+
+  defp escape(text) do
+    text
+    |> String.replace("%", "%25")
+    |> String.replace("\r", "%0D")
+    |> String.replace("\n", "%0A")
   end
 
   defp build_title(type) do

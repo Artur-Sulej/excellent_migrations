@@ -31,6 +31,33 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     assert log =~ "    test/example_migrations/20191026103006_rename_table.exs:"
   end
 
+  test "prints warnings for GitHub Actions after the report" do
+    check = fn args ->
+      capture_io(fn ->
+        assert {:shutdown, 1} == catch_exit(CheckSafety.run(["--paths", @dangerous | args]))
+      end)
+    end
+
+    report = check.([])
+    refute report =~ "::warning"
+
+    assert check.(["--format", "github"]) =~
+             ~r/^#{Regex.escape(report)}::warning file=.*#{@dangerous},line=3,title=Raw sql executed::.*\n$/
+
+    log =
+      capture_io(fn ->
+        assert :ok == CheckSafety.run(["--paths", @safe, "--format", "github"])
+      end)
+
+    refute log =~ "::warning"
+  end
+
+  test "raises if the format is unknown" do
+    assert_raise Mix.Error, ~r/Unknown format: gitlab/, fn ->
+      CheckSafety.run(["--paths", @safe, "--format", "gitlab"])
+    end
+  end
+
   test "suggests start_after only if it has an effect and is not set" do
     on_exit(fn ->
       Application.delete_env(:excellent_migrations, :migrations_paths)

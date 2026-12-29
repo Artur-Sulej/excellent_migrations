@@ -84,6 +84,33 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
     assert @readme =~ "```\n#{report}\n```"
   end
 
+  test "builds warnings for GitHub Actions" do
+    dangers = [
+      %{type: :json_column_added, path: "priv/repo/migrations/1_a.exs", line: 7},
+      %{type: :column_renamed, path: "100%, C:\r\n/1_b.exs", line: 1}
+    ]
+
+    [first, second] = MessageGenerator.build_github_warnings(dangers)
+
+    # Absolute paths in Windows have a colon, which has to be escaped too
+    folder = File.cwd!() |> String.replace(":", "%3A")
+
+    assert first ==
+             "::warning file=#{folder}/priv/repo/migrations/1_a.exs,line=7,title=Json column added::" <>
+               "In Postgres, type `json` has no equality operator, so queries with `SELECT DISTINCT` can " <>
+               "fail.%0AFix: Use `:jsonb`.%0AMore: https://github.com/Artur-Sulej/excellent_migrations/" <>
+               "blob/v#{@version}/README.md#adding-a-json-column\n"
+
+    assert second =~
+             "::warning file=#{folder}/100%25%2C C%3A%0D%0A/1_b.exs,line=1,title=Column renamed::Queries"
+
+    # A new line would end the command
+    for type <- danger_types() do
+      [warning] = MessageGenerator.build_github_warnings([%{type: type, path: "a.exs", line: 1}])
+      assert [_, ""] = String.split(warning, "\n")
+    end
+  end
+
   test "builds a message in one line" do
     assert "Json column added. In Postgres, type `json` has no equality operator, so queries with " <>
              "`SELECT DISTINCT` can fail. Fix: Use `:jsonb`. More: https://github.com/Artur-Sulej/" <>

@@ -13,6 +13,8 @@
   table before. The table stays locked during the validation then
 - Config option `small_tables`, e.g. `small_tables: [:countries, :currencies]`. Operations that are dangerous
   only because they block a large table for long are not reported for these tables
+- Option `--format github` of `mix excellent_migrations.check_safety`. GitHub Actions shows each warning next to
+  its line of code in a pull request
 
 ### Changed
 - Mix tasks suggest `start_after` if dangers are found in 10 or more files

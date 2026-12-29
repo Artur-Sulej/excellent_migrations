@@ -2,7 +2,7 @@
 
 * Ensure working dir is clean
 * Make sure tests pass with `mix test`
-* Update version in `mix.exs`
+* Update version in `mix.exs` and in links in examples in `README.md`
 * Update `CHANGELOG.md`
 * Create a commit:
 

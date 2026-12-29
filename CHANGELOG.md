@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-29
+Results of checks don't change in this version, only messages.
+
+### Changed
+- Messages tell why an operation is dangerous and how to fix it, both in mix tasks and in Credo
+- Mix tasks explain each type of danger once and list below it all places where it was found
+- Messages in Credo have a link to README too
+
 ## [0.2.0] - 2026-12-29
 This version finds dangers that were missed before, so migrations that passed the check may now be
 reported. Set `start_after` to skip the old ones.
@@ -108,7 +116,8 @@ reported. Set `start_after` to skip the old ones.
 ### Added
 - First release!
 
-[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.10...v0.2.0
 [0.1.10]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/artur-sulej/excellent_migrations/compare/v0.1.8...v0.1.9

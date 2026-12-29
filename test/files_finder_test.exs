@@ -56,6 +56,8 @@ defmodule ExcellentMigrations.FilesFinderTest do
       end
     end
 
+    # Windows doesn't allow such names
+    @tag :unix
     @tag :tmp_dir
     test "handles special characters in names of top-level folders", %{tmp_dir: tmp_dir} do
       for name <- ["{open", "{{app_name}}", "[slug]", "a*b"] do
@@ -159,7 +161,8 @@ defmodule ExcellentMigrations.FilesFinderTest do
       folder = Path.join(tmp_dir, "loop_test/migrations")
       File.mkdir_p!(folder)
       File.write!(Path.join(folder, @migration), "")
-      File.ln_s("../..", Path.join(folder, "loop"))
+      # In Windows a relative target would be read from the current folder
+      File.ln_s!(Path.expand(tmp_dir), Path.join(folder, "loop"))
 
       for folder <- ["loop_test/migrations", "**/loop_test/migrations"] do
         assert [path] = FilesFinder.get_migrations_paths(migrations_paths: [folder])

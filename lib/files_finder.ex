@@ -48,7 +48,7 @@ defmodule ExcellentMigrations.FilesFinder do
   # Returns all folders and `.exs` files, apart from hidden ones, like `Path.wildcard/1` does.
   # `parents` are used to not follow symbolic links that make a loop.
   defp walk(folder, parents \\ []) do
-    parents = [folder_id(folder) | parents]
+    parents = [folder_id(folder, parents) | parents]
 
     for name <- list_names(folder), reduce: {[], []} do
       {folders, files} ->
@@ -57,7 +57,7 @@ defmodule ExcellentMigrations.FilesFinder do
         cond do
           File.dir?(path, [:raw]) ->
             {nested_folders, nested_files} =
-              if folder_id(path) in parents, do: {[], []}, else: walk(path, parents)
+              if folder_id(path, parents) in parents, do: {[], []}, else: walk(path, parents)
 
             {[path | nested_folders ++ folders], nested_files ++ files}
 
@@ -70,11 +70,25 @@ defmodule ExcellentMigrations.FilesFinder do
     end
   end
 
-  defp folder_id(folder) do
+  defp folder_id(folder, parents) do
     case File.stat(folder) do
-      # In Windows inode is always 0
-      {:ok, %{inode: inode, major_device: device}} when inode != 0 -> {device, inode}
-      _ -> folder
+      {:ok, %{inode: inode, major_device: device}} when inode != 0 ->
+        {device, inode}
+
+      # In Windows inode is always 0, so it's the path without symbolic links, also in its parent
+      _ ->
+        case parents do
+          [parent | _] when is_binary(parent) -> folder |> Path.basename() |> Path.expand(parent)
+          _ -> Path.expand(folder)
+        end
+        |> follow_links()
+    end
+  end
+
+  defp follow_links(path) do
+    case File.read_link(path) do
+      {:ok, target} -> target |> Path.expand(Path.dirname(path)) |> follow_links()
+      {:error, _reason} -> path
     end
   end
 

@@ -1,36 +1,12 @@
 defmodule ExcellentMigrations.DangersFilter do
   @moduledoc false
-  require Logger
 
   # A danger in a multi-line pipeline is reported in the line of the dangerous call. `start_lines`
   # maps it to the first line of the pipeline, so that a comment above the pipeline works too.
   def filter_dangers(dangers, safety_assured, skipped_types, start_lines \\ %{}) do
     dangers
-    |> reject_by_safety_assured_attributes()
-    |> delete_safety_assured_attributes()
     |> reject_types(skipped_types)
     |> reject_by_safety_assured_comments(safety_assured, start_lines)
-  end
-
-  defp reject_by_safety_assured_attributes(dangers) do
-    safety_assured_types =
-      dangers
-      |> Keyword.get_values(:safety_assured)
-      |> Enum.flat_map(fn types -> List.wrap(types) end)
-      # Other values can't be read from AST, e.g. a module attribute
-      |> Enum.filter(&is_atom/1)
-      |> Enum.uniq()
-
-    unless Enum.empty?(safety_assured_types) do
-      Logger.warning(
-        "Using module attribute @safety_assured is deprecated. Use config comments instead."
-      )
-    end
-
-    case safety_assured_types do
-      [:all] -> []
-      danger_types -> reject_types(dangers, danger_types)
-    end
   end
 
   defp reject_by_safety_assured_comments(dangers, safety_assured, start_lines) do
@@ -74,9 +50,5 @@ defmodule ExcellentMigrations.DangersFilter do
     Enum.reduce(skipped_types, dangers, fn skipped_type, dangers_acc ->
       Keyword.delete(dangers_acc, skipped_type)
     end)
-  end
-
-  defp delete_safety_assured_attributes(dangers) do
-    Keyword.delete(dangers, :safety_assured)
   end
 end

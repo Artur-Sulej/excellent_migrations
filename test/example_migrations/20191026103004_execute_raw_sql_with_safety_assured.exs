@@ -1,5 +1,5 @@
 defmodule ExcellentMigrations.AddSomethingToVegetables do
-  @safety_assured :all
+  # excellent_migrations:safety-assured-for-this-file raw_sql_executed
 
   def up do
     execute("ALTER TABLE vegetables ADD COLUMN something integer;")

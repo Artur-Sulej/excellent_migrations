@@ -246,11 +246,6 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [] == AstParser.parse(ast10)
   end
 
-  test "detects danger and safety assured" do
-    assert [safety_assured: [:index_not_concurrently], index_not_concurrently: 7] ==
-             AstParser.parse(safety_assured_ast())
-  end
-
   test "detects raw SQL executed" do
     ast1 =
       string_to_ast("""
@@ -994,19 +989,6 @@ defmodule ExcellentMigrations.AstParserTest do
     |> string_to_ast()
     |> AstParser.parse()
     |> DatabaseConfig.reject_safe_operations(engine: :postgres, version: 10)
-  end
-
-  defp safety_assured_ast do
-    string_to_ast("""
-    @safety_assured [:index_not_concurrently]
-    def change do
-      alter(table(:recipes)) do
-        add(:cookbook_id, references(:cookbooks, validate: false), null: false)
-      end
-
-      create(index(:recipes, [:cookbook_id, :cuisine], unique: true))
-    end
-    """)
   end
 
   defp string_to_ast(string) do

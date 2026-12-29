@@ -7,10 +7,10 @@ defmodule ExcellentMigrations.DangersDetector do
   alias ExcellentMigrations.{
     AstNormalizer,
     AstParser,
-    AstParserFullDetections,
     ConfigCommentsParser,
     DatabaseConfig,
     DangersFilter,
+    IndexParser,
     PipelinesParser,
     ReversibilityParser
   }
@@ -99,7 +99,7 @@ defmodule ExcellentMigrations.DangersDetector do
     check_reversibility? = :migration_not_reversible in Keyword.get(config, :enable_checks, [])
 
     AstParser.parse(checked_ast) ++
-      AstParserFullDetections.parse(checked_ast) ++
+      IndexParser.parse_migration(checked_ast) ++
       if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
   end
 

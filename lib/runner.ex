@@ -9,30 +9,7 @@ defmodule ExcellentMigrations.Runner do
     FilesFinder
   }
 
-  @type danger_type ::
-          :check_constraint_added
-          | :column_added_with_default
-          | :column_reference_added
-          | :column_removed
-          | :column_renamed
-          | :column_type_changed
-          | :column_volatile_default
-          | :generated_column_added
-          | :index_concurrently_without_disable_ddl_transaction
-          | :index_concurrently_without_disable_migration_lock
-          | :index_dropped
-          | :index_not_concurrently
-          | :json_column_added
-          | :many_columns_index
-          | :migration_not_reversible
-          | :not_null_added
-          | :operation_delete
-          | :operation_insert
-          | :operation_update
-          | :raw_sql_executed
-          | :string_column_added
-          | :table_dropped
-          | :table_renamed
+  @type danger_type :: DangersDetector.danger_type()
 
   @type danger :: %{
           type: danger_type,

@@ -48,7 +48,11 @@ defmodule ExcellentMigrations.FilesFinderTest do
             "test/example_migrations/**",
             "[^t]est/example_migrations"
           ] do
-        assert expected == FilesFinder.get_migrations_paths(migrations_paths: [folder]), folder
+        # Some of the alternatives don't exist, which is logged
+        capture_log(fn ->
+          actual = FilesFinder.get_migrations_paths(migrations_paths: [folder])
+          assert expected == actual, folder
+        end)
       end
     end
 
@@ -73,7 +77,8 @@ defmodule ExcellentMigrations.FilesFinderTest do
             [""],
             [File.cwd!()],
             [:migrations],
-            ["priv/[z-a]/migrations"]
+            ["priv/[z-a]/migrations"],
+            ["priv/{repo"]
           ] do
         assert_raise ArgumentError, ~r/invalid :migrations_paths/, fn ->
           FilesFinder.get_migrations_paths(migrations_paths: folders)

@@ -182,6 +182,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
           ~s([{:default, 1} | opts]),
           "Keyword.merge([default: 1], opts)",
           "Keyword.merge(@opts, null: false, default: 1)",
+          "Keyword.put(opts, :default, 1)",
+          "Keyword.put_new([null: false], :default, 1)",
           "[null: false] ++ [{:default, 1} | opts]"
         ] do
       source_code = "alter table(:recipes) do\n  add :size, :integer, #{options}\nend"
@@ -226,7 +228,15 @@ defmodule ExcellentMigrations.DangersDetectorTest do
       )
     end
 
-    for default <- ["%{}", ~S|%{"a" => 1}|, ~s|fragment("('[]')")|, ~s|fragment(" (NOW())")|] do
+    for default <- [
+          "%{}",
+          ~S|%{"a" => 1}|,
+          "~D[2026-01-01]",
+          "DateTime.utc_now()",
+          ~s|Decimal.new("0")|,
+          ~s|fragment("('[]')")|,
+          ~s|fragment(" (NOW())")|
+        ] do
       assert [column_added_with_default: 2] == detect.(default, :mysql, "8.4"), default
       assert [] == detect.(default, :mariadb, "10.11"), default
       assert [] == detect.(default, :postgres, "18"), default

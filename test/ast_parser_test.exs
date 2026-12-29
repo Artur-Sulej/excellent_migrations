@@ -503,6 +503,9 @@ defmodule ExcellentMigrations.AstParserTest do
           ~S|"md5(random()::text)"|,
           ~S|"'a'::text \|\| clock_timestamp()"|,
           ~S|"nextval('recipes_seq')"|,
+          ~S|"timezone('utc', now()::timetz)"|,
+          ~S|"(CURRENT_TIME AT TIME ZONE 'utc')"|,
+          ~S|"now()::time with time zone at time zone 'utc'"|,
           ~S|"now()::text -- it's\n \|\| random() -- it's"|,
           ~S|"random/**/()"|,
           ~S|"$$it's$$ \|\| random() \|\| $$it's$$"|,
@@ -599,6 +602,8 @@ defmodule ExcellentMigrations.AstParserTest do
 
   test "detects raw SQL executed from a file" do
     assert [raw_sql_executed: 1] == AstParser.parse(string_to_ast(~s|execute_file("up.sql")|))
+    ast = string_to_ast("Enum.each(files, &execute_file/1)")
+    assert [raw_sql_executed: 1] == AstParser.parse(ast)
   end
 
   test "detects records modified with function repo" do
@@ -748,6 +753,8 @@ defmodule ExcellentMigrations.AstParserTest do
         string_to_ast("""
         create table(:recipes)
         rename index(:ingredients, [:name]), to: "ingredients_name"
+        rename unique_index(:ingredients, [:name]), to: "ingredients_unique_name"
+        rename ingredients_index, to: "ingredients_other_name"
         create index(:recipes, [:name])
         """)
 
@@ -829,10 +836,20 @@ defmodule ExcellentMigrations.AstParserTest do
         create index(table_name, [:name])
         create table(:ingredients, opts)
         create index(:ingredients, [:name])
+        create table(:dishes, [{:primary_key, false} | opts])
+        create index(:dishes, [:name])
+        create table(:sauces, [{:prefix, "archive"} | opts])
+        create index(:sauces, [:name])
+        create index(:sauces, [:name], prefix: "archive")
         """)
 
-      assert [index_not_concurrently: 2, index_not_concurrently: 4, index_not_concurrently: 6] ==
-               AstParser.parse(ast)
+      assert [
+               index_not_concurrently: 2,
+               index_not_concurrently: 4,
+               index_not_concurrently: 6,
+               index_not_concurrently: 8,
+               index_not_concurrently: 10
+             ] == AstParser.parse(ast)
     end
   end
 

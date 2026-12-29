@@ -1,0 +1,106 @@
+defmodule ExcellentMigrations.IndexParser do
+  @moduledoc false
+  alias ExcellentMigrations.{NewTables, Options, SqlParser}
+
+  @max_columns 3
+  @create_functions [:create, :create_if_not_exists]
+  @drop_functions [:drop, :drop_if_exists]
+  @functions @create_functions ++ @drop_functions
+  @types [:index, :unique_index]
+
+  # Finds dangers in one operation, e.g. `create index(:recipes, [:name])`
+  def parse_operation({function, meta, [{type, _, [table, columns | options]} | _]}, new_tables)
+      when function in @functions and type in @types do
+    index = %{
+      function: function,
+      type: type,
+      columns: columns,
+      options: List.first(options),
+      new_table?: NewTables.member?(new_tables, {:table, [], [table | options]})
+    }
+
+    for danger_type <- [
+          not_concurrently(index),
+          function in @drop_functions && :index_dropped,
+          many_columns?(index) && :many_columns_index
+        ],
+        danger_type,
+        do: {danger_type, meta[:line]}
+  end
+
+  def parse_operation({function, meta, [{type, _, _} | _]}, _new_tables)
+      when function in @drop_functions and type in @types,
+      do: [index_dropped: meta[:line]]
+
+  def parse_operation(_, _), do: []
+
+  # An index can be changed concurrently only without a transaction and without a lock of migrations.
+  # They are disabled for a whole migration, so there is one danger for all of its indexes.
+  def parse_migration(ast) do
+    {_ast, {line, attributes}} = Macro.prewalk(ast, {nil, []}, &find_concurrent/2)
+
+    for {attribute, danger_type} <- [
+          disable_migration_lock: :index_concurrently_without_disable_migration_lock,
+          disable_ddl_transaction: :index_concurrently_without_disable_ddl_transaction
+        ],
+        line != nil and attribute not in attributes,
+        do: {danger_type, line}
+  end
+
+  defp find_concurrent({function, meta, [{type, _, [_, _, options]} | _]} = code_part, acc)
+       when function in @functions and type in @types do
+    {line, attributes} = acc
+
+    # A value that can't be read from AST, e.g. `Mix.env() != :test`, may be true
+    concurrently? = Options.get(options, :concurrently) not in [nil, false]
+    {code_part, {if(concurrently?, do: meta[:line], else: line), attributes}}
+  end
+
+  defp find_concurrent({attribute, _, [true]} = code_part, {line, attributes}),
+    do: {code_part, {line, [attribute | attributes]}}
+
+  defp find_concurrent(code_part, acc), do: {code_part, acc}
+
+  # MySQL blocks writes only for indexes on expressions, so they are marked for `DatabaseConfig`
+  defp not_concurrently(index) do
+    cond do
+      Options.get(index.options, :concurrently) == true or index.new_table? -> nil
+      expression?(index.columns) -> :expression_index_not_concurrently
+      true -> :index_not_concurrently
+    end
+  end
+
+  defp many_columns?(%{type: :index, function: function, columns: columns} = index)
+       when function in @create_functions and is_list(columns),
+       do: length(columns) > @max_columns and !Options.get(index.options, :unique)
+
+  defp many_columns?(_), do: false
+
+  # Tells if a column or any of columns may be an expression
+  defp expression?(column) when is_atom(column), do: false
+  defp expression?(column) when is_binary(column), do: SqlParser.expression?(column)
+  defp expression?(columns) when is_list(columns), do: Enum.any?(columns, &expression?/1)
+
+  # E.g. `desc: "(lower(name))"`
+  defp expression?({_direction, column}), do: expression?(column)
+
+  # `[:name] ++ columns` and `[:name | columns]`
+  defp expression?({operator, _, [left, right]}) when operator in [:++, :|],
+    do: expression?(left) or expression?(right)
+
+  # `~w(name size)a`
+  defp expression?({sigil, _, [{:<<>>, _, [columns]}, _]})
+       when sigil in [:sigil_w, :sigil_W] and is_binary(columns),
+       do: columns |> String.split() |> Enum.any?(&SqlParser.expression?/1)
+
+  defp expression?({sigil, _, [{:<<>>, _, _} = column, _]}) when sigil in [:sigil_s, :sigil_S],
+    do: expression?(column)
+
+  # The beginning of `"(#{sql})"` or `"(" <> sql` is enough
+  defp expression?({operator, _, [beginning | _]})
+       when operator in [:<<>>, :<>] and is_binary(beginning) and beginning != "",
+       do: SqlParser.expression?(beginning)
+
+  # A column that can't be read from AST may be an expression
+  defp expression?(_), do: true
+end

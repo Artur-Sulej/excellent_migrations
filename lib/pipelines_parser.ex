@@ -1,6 +1,6 @@
 defmodule ExcellentMigrations.PipelinesParser do
   @moduledoc false
-  alias ExcellentMigrations.{AstNormalizer, AstParser, AstParserFullDetections}
+  alias ExcellentMigrations.{AstNormalizer, AstParser, IndexParser}
 
   # Returns a map from the line of each call in a pipeline to the line where the pipeline starts.
   # Source code is parsed again, because literals like `:recipes` have no line in a regular AST.
@@ -37,7 +37,7 @@ defmodule ExcellentMigrations.PipelinesParser do
       |> AstNormalizer.remove_module_name()
       |> AstNormalizer.expand_pipes()
 
-    AstParser.parse(args) != [] or AstParserFullDetections.parse(args) != []
+    AstParser.parse(args) != [] or IndexParser.parse_migration(args) != []
   end
 
   defp unwrap_literals(ast) do

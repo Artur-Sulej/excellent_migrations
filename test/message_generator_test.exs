@@ -1,5 +1,6 @@
 defmodule ExcellentMigrations.MessageGeneratorTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureIO
   alias ExcellentMigrations.MessageGenerator
 
   @readme File.read!("README.md")
@@ -25,6 +26,12 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
     assert String.starts_with?(report, "[warning] Column removed in a1.exs:1\n  https://")
     assert 600 == report |> String.split("[warning] ") |> tl() |> length()
     assert String.ends_with?(report, "\n\nPotentially dangerous operations: 600, files: 3")
+  end
+
+  test "prints all dangers" do
+    dangers = for line <- 1..600, do: %{type: :column_removed, path: "a.exs", line: line}
+    output = capture_io(fn -> MessageGenerator.print_report(dangers, "error") end)
+    assert 600 == output |> String.split("[error] ") |> tl() |> length()
   end
 
   test "links lead to existing README sections" do

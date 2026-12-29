@@ -43,7 +43,7 @@ defmodule ExcellentMigrations.ConfigCommentsParserTest do
           {"remove_column", "remove_column. Did you mean column_removed?"},
           {"RAW_SQL_EXECUTED", "RAW_SQL_EXECUTED. Did you mean raw_sql_executed?"},
           {"all", "all"},
-          {"table_name", "table_name"}
+          {"table_removed", "table_removed"}
         ] do
       source_code = "# excellent_migrations:safety-assured-for-this-file #{type}"
       output = capture_io(:stderr, fn -> ConfigCommentsParser.parse(source_code) end)

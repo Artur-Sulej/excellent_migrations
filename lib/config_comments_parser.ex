@@ -49,12 +49,12 @@ defmodule ExcellentMigrations.ConfigCommentsParser do
     end
   end
 
-  # A typo in one letter gives more than 0.9, other words usually less than 0.8
+  # A typo in one letter gives more than 0.9. With a lower limit `table_removed` gives `table_renamed`.
   defp find_similar(word) do
     name = word |> prepare_type() |> Atom.to_string() |> String.downcase()
     similarity = &String.bag_distance(name, Atom.to_string(&1))
     type = Enum.max_by(DangerExplanations.types(), similarity)
-    if similarity.(type) > 0.8, do: type
+    if similarity.(type) > 0.85, do: type
   end
 
   # `Logger` prints to standard output, which breaks e.g. `mix credo --format json`

@@ -193,4 +193,6 @@ defmodule ExcellentMigrations.DangerExplanations do
   }
 
   def fetch!(danger_type), do: Map.fetch!(@explanations, danger_type)
+
+  def types, do: Map.keys(@explanations)
 end

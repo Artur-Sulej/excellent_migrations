@@ -2,7 +2,7 @@ defmodule ExcellentMigrations.DefaultParser do
   @moduledoc false
   alias ExcellentMigrations.SqlParser
 
-  # They return values, not fragments
+  # Functions of these modules return values, e.g. `Date.utc_today()`, and not fragments
   @struct_modules [:Date, :DateTime, :Decimal, :NaiveDateTime, :Time]
 
   # Tells if a default value of a column can be different for each row

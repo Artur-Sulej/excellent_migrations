@@ -24,7 +24,8 @@ defmodule ExcellentMigrations.DangerExplanations do
       fix:
         "In Postgres, first correct rows that break the constraint. Then add it with " <>
           "`validate: false`, and run `ALTER TABLE ... VALIDATE CONSTRAINT ...` in a separate " <>
-          "migration. " <> @no_fix_in_mysql,
+          "migration. Exclusion constraints can't be added this way, and neither can any constraint in " <>
+          "MySQL and MariaDB. Add them when there is little traffic.",
       section: "adding-a-check-constraint"
     },
     column_added_with_default: %{

@@ -177,6 +177,15 @@ defmodule ExcellentMigrations.AstParserTest do
     assert [check_constraint_added: 1] == AstParser.parse(ast)
   end
 
+  test "detects exclusion constraint added" do
+    ast =
+      string_to_ast(
+        ~s|create constraint(:bookings, :no_overlap, exclude: "gist (during WITH &&)")|
+      )
+
+    assert [check_constraint_added: 1] == AstParser.parse(ast)
+  end
+
   test "detects records modified" do
     ast1 =
       string_to_ast("""

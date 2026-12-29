@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
+
 ## [0.3.0] - 2026-12-29
 ### Removed
 - Module attribute `@safety_assured`, deprecated since version 0.1.3. Migrations that still have it are

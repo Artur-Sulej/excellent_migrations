@@ -697,6 +697,8 @@ end
 
 These can be in the same deployment, but ensure there are 2 separate migrations.
 
+Exclusion constraints, e.g. `create constraint("bookings", :no_overlap, exclude: "gist (during WITH &&)")`, are reported too, because reads and writes are blocked until every row is checked. Postgres doesn't support `validate: false` for them, so add them when there is little traffic.
+
 ---
 
 ### Setting NOT NULL on an existing column

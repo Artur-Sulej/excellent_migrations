@@ -3,9 +3,6 @@ defmodule ExcellentMigrations.DangersDetectorTest do
   alias ExcellentMigrations.DangersDetector
   doctest DangersDetector
 
-  # Hides warnings about deprecated @safety_assured
-  @moduletag :capture_log
-
   # A constant default is not safe there
   @old_database [database: [engine: :postgres, version: "10"]]
 
@@ -13,13 +10,6 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     {ast, source_code} = get_ast_and_source("20191026103002_execute_raw_sql.exs")
 
     assert [raw_sql_executed: 3] == DangersDetector.detect_dangers(ast, source_code)
-  end
-
-  test "skips dangers with safety assured" do
-    {ast, source_code} =
-      get_ast_and_source("20191026103004_execute_raw_sql_with_safety_assured.exs")
-
-    assert [] == DangersDetector.detect_dangers(ast, source_code)
   end
 
   test "a comment with an unknown type doesn't break the comment above it" do
@@ -99,8 +89,9 @@ defmodule ExcellentMigrations.DangersDetectorTest do
              detect_dangers(source_code, check_down: true)
   end
 
-  test "doesn't crash if safety assured attribute can't be read" do
-    for value <- ["@dangers", "dangers()", "[Dangers.all()]", ~s|"raw_sql_executed"|] do
+  # It was used instead of config comments before version 0.3.0
+  test "ignores module attribute @safety_assured" do
+    for value <- [":all", ":raw_sql_executed", "[:raw_sql_executed]", "@dangers"] do
       source_code = "@safety_assured #{value}\nexecute(\"DROP TABLE dumplings\")"
       assert [raw_sql_executed: 2] == detect_dangers(source_code), value
     end

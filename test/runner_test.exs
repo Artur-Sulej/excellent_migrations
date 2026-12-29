@@ -2,9 +2,6 @@ defmodule ExcellentMigrations.RunnerTest do
   use ExUnit.Case
   alias ExcellentMigrations.Runner
 
-  # Hides warnings about deprecated @safety_assured
-  @moduletag :capture_log
-
   test "it should be valid migration files" do
     file_paths = [
       "test/example_migrations/20220726000151_create_index_concurrently_valid.exs"

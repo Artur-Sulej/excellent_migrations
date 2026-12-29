@@ -90,7 +90,6 @@ defmodule ExcellentMigrations.AstParser do
     end
   end
 
-  defp detect({:@, _, [{:safety_assured, _, [value]}]}, _), do: [safety_assured: value]
   defp detect(operation, new_tables), do: IndexParser.parse_operation(operation, new_tables)
 
   # Operations that may rewrite the whole table

@@ -251,10 +251,10 @@ defmodule ExcellentMigrations.AstParser do
   defp string_without_size?(type, options),
     do: type in @string_types and !Options.get(options, :size)
 
-  defp repo?({:__aliases__, _, modules}), do: :Repo in modules
+  def repo?({:__aliases__, _, modules}), do: :Repo in modules
   # Function `repo` from `Ecto.Migration`
-  defp repo?({:repo, _, args}), do: args in [nil, []]
-  defp repo?(_), do: false
+  def repo?({:repo, _, args}), do: args in [nil, []]
+  def repo?(_), do: false
 
   # `Ecto.Adapters.SQL`, also with an alias
   defp sql_adapter?({:__aliases__, _, modules}), do: List.last(modules) == :SQL

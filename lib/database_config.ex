@@ -21,14 +21,16 @@ defmodule ExcellentMigrations.DatabaseConfig do
   }
 
   # MySQL and MariaDB don't block writes when an index is added, and they have neither `jsonb` nor
-  # `VALIDATE CONSTRAINT`. The only exception is an index on an expression in MySQL.
+  # `VALIDATE CONSTRAINT`. The only exception is an index on an expression in MySQL. They also don't
+  # run migrations in a transaction, so locks are released right after each operation.
   @postgres_specific [
     :constraint_validated_in_same_migration,
     :index_concurrently_with_other_changes,
     :index_concurrently_without_disable_ddl_transaction,
     :index_concurrently_without_disable_migration_lock,
     :index_not_concurrently,
-    :json_column_added
+    :json_column_added,
+    :query_while_table_locked
   ]
 
   # They are marked by `AstParser` only to tell which of them are safe

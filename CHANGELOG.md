@@ -21,6 +21,8 @@
   [usage_rules](https://hex.pm/packages/usage_rules)
 - Option `--format github` of `mix excellent_migrations.check_safety`. GitHub Actions shows each warning next to
   its line of code in a pull request
+- Detecting data read after a table is changed in the same migration, e.g. with `repo().all(query)`. The table
+  stays locked until the migration ends, so a slow query blocks reads and writes
 
 ### Changed
 - Mix tasks suggest `start_after` if dangers are found in 10 or more files

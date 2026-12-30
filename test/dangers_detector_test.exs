@@ -86,6 +86,15 @@ defmodule ExcellentMigrations.DangersDetectorTest do
            ] == detect_dangers(source_code, check_down: true)
   end
 
+  test "a rollback doesn't run together with a migration" do
+    source_code = """
+    def up, do: alter(table(:dumplings), do: add(:size, :integer))
+    def down, do: repo().all(query)
+    """
+
+    assert [] == detect_dangers(source_code)
+  end
+
   test "checks function down if it's called from other code" do
     assert [raw_sql_executed: 2] ==
              detect_dangers("""

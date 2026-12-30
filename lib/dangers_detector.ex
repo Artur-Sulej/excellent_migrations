@@ -14,7 +14,7 @@ defmodule ExcellentMigrations.DangersDetector do
     PipelinesParser,
     ReversibilityParser,
     SmallTables,
-    ValidationParser
+    TransactionParser
   }
 
   @type ast :: list | tuple | atom | String.t()
@@ -42,6 +42,7 @@ defmodule ExcellentMigrations.DangersDetector do
           | :operation_delete
           | :operation_insert
           | :operation_update
+          | :query_while_table_locked
           | :raw_sql_executed
           | :required_column_added
           | :string_column_added
@@ -125,7 +126,7 @@ defmodule ExcellentMigrations.DangersDetector do
     dangers =
       AstParser.parse(checked_ast, small_tables) ++
         IndexParser.parse_migration(checked_ast) ++
-        ValidationParser.parse(checked_ast) ++
+        TransactionParser.parse(checked_ast) ++
         if(check_reversibility?, do: ReversibilityParser.parse(ast), else: [])
 
     DatabaseConfig.reject_safe_operations(dangers, config[:database])

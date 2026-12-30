@@ -1,6 +1,6 @@
-defmodule ExcellentMigrations.ValidationParserTest do
+defmodule ExcellentMigrations.TransactionParserTest do
   use ExUnit.Case, async: true
-  alias ExcellentMigrations.ValidationParser
+  alias ExcellentMigrations.TransactionParser
 
   @constraint ~s|create constraint(:recipes, :positive, check: "size > 0", validate: false)|
   @validation ~s|execute "ALTER TABLE recipes VALIDATE CONSTRAINT positive", ""|
@@ -50,6 +50,49 @@ defmodule ExcellentMigrations.ValidationParserTest do
              """)
   end
 
+  test "detects data read after a table is changed" do
+    for changed <- [
+          "alter table(:recipes), do: add(:size, :integer)",
+          @constraint,
+          ~s|execute "ALTER TABLE recipes ADD CHECK (size > 0) NOT VALID"|
+        ],
+        read <- [
+          "repo().all(query)",
+          "Cookbook.Repo.all(query)",
+          "repo().stream(query)",
+          "repo().aggregate(Recipe, :count)",
+          "for(recipe <- repo().all(Recipe), do: change(recipe))",
+          ~s|repo().query!("SELECT id FROM recipes")|,
+          ~s|Ecto.Adapters.SQL.query!(repo(), "select id from recipes", [])|,
+          ~s|execute("\\n  SELECT id FROM recipes")|
+        ] do
+      code = "#{changed}\nflush()\n#{read}"
+      assert [query_while_table_locked: 3] == parse(code), code
+
+      helper = "def up do\n#{changed}\nbackfill()\nend\ndefp backfill do\n#{read}\nend"
+      assert [{:query_while_table_locked, line}] = parse(helper), helper
+      assert line in 6..8
+    end
+  end
+
+  test "does not detect data read without a lock" do
+    change = "alter table(:recipes), do: add(:size, :integer)"
+
+    for code <- [
+          "repo().all(query)",
+          "repo().all(query)\n#{change}",
+          "create table(:recipes)\nflush()\nrepo().all(query)",
+          "@disable_ddl_transaction true\n#{change}\nflush()\nrepo().all(query)",
+          "defp read, do: repo().all(query)\ndef up do\nread()\n#{change}\nend",
+          "#{change}\nEnum.all?(list)",
+          "#{change}\nRecipes.all()",
+          "#{change}\nrepo().get!(Recipe, 1)",
+          ~s|#{change}\nexecute "COMMENT ON TABLE recipes IS 'SELECT'"|
+        ] do
+      assert [] == parse(code), code
+    end
+  end
+
   test "does not detect a constraint that is not validated under a lock" do
     for code <- [
           @constraint,
@@ -57,12 +100,11 @@ defmodule ExcellentMigrations.ValidationParserTest do
           # The validation takes only a light lock, and the strong one comes after it
           "#{@validation}\n#{@constraint}",
           "@disable_ddl_transaction true\n#{@constraint}\n#{@validation}",
-          "def up do\n#{@constraint}\nend\ndef down do\n#{@validation}\nend",
           "#{@constraint}\nexecute sql"
         ] do
       assert [] == parse(code), code
     end
   end
 
-  defp parse(code), do: code |> Code.string_to_quoted!() |> ValidationParser.parse()
+  defp parse(code), do: code |> Code.string_to_quoted!() |> TransactionParser.parse()
 end

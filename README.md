@@ -508,6 +508,8 @@ Defaults that are the same for all rows, e.g. `now()`, `CURRENT_TIMESTAMP` or `'
 Ecto creates a transaction around each migration, and backfilling in the same transaction that alters a table keeps the table locked for the duration of the backfill.
 Also, running a single query to update data can cause issues for large tables.
 
+In Postgres the same applies to reading data after a table is changed in the same migration, e.g. with `repo().all(query)` or `SELECT`. It's reported as `query_while_table_locked`. A query before the change, or in a migration that doesn't change any table, doesn't block reads and writes. All functions apart from `down` are checked in the order in which they are written, so a query in a function below the change is reported even if it's called before it.
+
 **BAD ❌**
 
 
@@ -903,7 +905,7 @@ Only these statements are known to be safe, so they are not reported:
 - `SET`, `SET LOCAL` and `RESET` of timeouts, e.g. `lock_timeout`, and of time zone and memory settings
 - `COMMENT ON`
 - `CREATE EXTENSION`, `CREATE SCHEMA` and `CREATE TYPE`
-- a simple `SELECT` that only reads data. It's reported if it has e.g. `FOR UPDATE`, `WITH`, a comment or a less common function
+- a simple `SELECT` that only reads data, unless it's [after a change of a table](#backfilling-data). It's also reported if it has e.g. `FOR UPDATE`, `WITH`, a comment or a less common function
 
 It works only for SQL written directly in the call. SQL from a variable or a module attribute is not analyzed, so it's always reported.
 
@@ -1299,6 +1301,7 @@ Possible operation types are:
 * `operation_delete`
 * `operation_insert`
 * `operation_update`
+* `query_while_table_locked`
 * `raw_sql_executed`
 * `required_column_added`
 * `string_column_added`

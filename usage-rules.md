@@ -32,7 +32,7 @@ This package finds operations in Ecto migrations that can block a table for a lo
 - **Required column**: `null: false` needs a `default`, and so does `timestamps()`. If no single value fits all rows, add the column without `null: false`, backfill it, and set `NOT NULL` later.
 - **Removing a column or a table**: first deploy code that doesn't use it, and remove it from the database in the next deployment. Tell the user that it takes two deployments. If the column is `null: false` without a default, allow `NULL` in it before the first one, because otherwise saving new rows fails.
 - **Renaming a column or a table**: don't do it in the database. Use `field :new_name, :string, source: :old_name` or `schema "old_name"`.
-- **Changing data**: do it in a separate migration with `@disable_ddl_transaction true`, in small batches, and so that it can be run again after an error.
+- **Changing data**: do it in a separate migration with `@disable_ddl_transaction true`, in small batches, and so that it can be run again after an error. Reading data after a table is changed in the same migration keeps the table locked too.
 - **`modify`**: always set `from`, e.g. `modify :title, :text, null: true, from: {:text, null: false}`. It's not reported if the type stays the same, and it can be rolled back. Find the current type, also its size or precision, in earlier migrations. Don't guess it.
 
 ## Marking an operation as safe

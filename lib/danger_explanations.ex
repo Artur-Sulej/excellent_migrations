@@ -187,6 +187,14 @@ defmodule ExcellentMigrations.DangerExplanations do
       section: "backfilling-data"
     },
     operation_update: %{why: @backfill_reason, fix: @backfill_fix, section: "backfilling-data"},
+    query_while_table_locked: %{
+      why:
+        "A change earlier in this migration, e.g. adding a column, locks its table until the whole " <>
+          "migration ends. If this query is slow, reads and writes of that table are blocked for that " <>
+          "time.",
+      fix: "Read the data in a separate migration, or before the table is changed.",
+      section: "backfilling-data"
+    },
     raw_sql_executed: %{
       why: "SQL is not analyzed, so it's not known if it's safe.",
       fix:

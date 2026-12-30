@@ -1372,7 +1372,9 @@ Set the database in config if:
 config :excellent_migrations, database: [engine: :postgres, version: "10"]
 ```
 
-Supported engines are `:postgres`, `:mysql`, and `:mariadb`. Both options can be skipped. The version can be e.g. `"11"`, `"8.0.12"` or the one reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres. If its minor or patch part is omitted, the newest one is assumed.
+The engine can be `:postgres`, `:mysql` or `:mariadb`. Both options can be skipped. The version can be e.g. `"11"`, `"8.0.12"` or the one reported by the database, e.g. `"16.4 (Debian 16.4-1)"` from `SHOW server_version` in Postgres. If its minor or patch part is omitted, the newest one is assumed.
+
+Excellent Migrations also works with other databases, e.g. SQLite or SQL Server, because it only reads code of migrations. Don't set the engine then. Everything that is dangerous in Postgres, MySQL or MariaDB is reported, so turn off the checks that don't apply with [`skip_checks`](#disable-checks).
 
 MariaDB 11.2+ allows writes during most changes that block them in older versions, e.g. changing the type of a column or adding a foreign key. They are still reported, because they take long in a large table.
 

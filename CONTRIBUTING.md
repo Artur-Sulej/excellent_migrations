@@ -10,6 +10,26 @@ If a safe operation is reported, or a dangerous one is not, open an issue with:
 - your database with its version, and the version of `excellent_migrations`
 - your `config :excellent_migrations`, if you have any
 
+## Pull requests
+
+- Make one change per pull request, in small commits.
+- Add tests that fail without your change.
+- Run `mix format` and `mix test`.
+- In the description say what was wrong and how you tested it, e.g. on which database and version.
+- If users will notice the change, add a line to `CHANGELOG.md`. Don't change the version, because it's done during a release.
+
+## Using AI tools
+
+You can use AI tools, also for most of the work. It's still your change, so:
+
+- Read and understand all of it before you send it. You should be able to answer questions about it yourself.
+- Check on a real database what an operation blocks. AI tools can sound sure about it and be wrong, and people trust this library with their production data.
+- Report only problems that you reproduced yourself.
+- Remove what isn't needed: changes that nobody asked for, extra options, and long generated descriptions.
+- Don't add AI tools as co-authors of commits.
+
+Issues and pull requests that nobody checked before sending may be closed without a review.
+
 ## Running tests
 
 ```sh

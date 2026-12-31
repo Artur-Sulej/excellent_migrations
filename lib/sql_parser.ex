@@ -74,8 +74,14 @@ defmodule ExcellentMigrations.SqlParser do
   # Tells if SQL given as AST only reads data or is one of a few other safe operations
   def safe?(ast) do
     case read(ast) do
-      {:ok, sql} -> not unclear?(sql) and sql |> statements() |> Enum.all?(&safe_statement?/1)
-      :unknown -> false
+      {:ok, sql} ->
+        sql_without_strings = remove_strings(sql)
+
+        not String.contains?(sql, "\\") and not unclear?(sql_without_strings) and
+          sql_without_strings |> statements() |> Enum.all?(&safe_statement?/1)
+
+      :unknown ->
+        false
     end
   end
 
@@ -95,7 +101,6 @@ defmodule ExcellentMigrations.SqlParser do
 
   defp statements(sql) do
     sql
-    |> remove_strings()
     |> String.split(";")
     |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
     |> Enum.reject(&(&1 == ""))
@@ -110,12 +115,13 @@ defmodule ExcellentMigrations.SqlParser do
       statement |> function_names() |> Enum.all?(&(&1 in @read_only))
   end
 
-  defp remove_strings(sql), do: String.replace(sql, ~r/'(?:[^']|'')*'/, "''")
+  # A string with an apostrophe, e.g. `'it''s'`, is treated as two strings. SQL may have megabytes of
+  # data, so the regex has to be simple.
+  defp remove_strings(sql), do: String.replace(sql, ~r/'[^']*'/, "''")
 
   # It's not known where strings end, or a name of a function is hard to recognize
-  defp unclear?(sql) do
-    String.contains?(sql, "\\") or Regex.match?(~r{--|/\*|\$\w*\$}, remove_strings(sql))
-  end
+  defp unclear?(sql_without_strings),
+    do: Regex.match?(~r{--|/\*|\$\w*\$}, sql_without_strings)
 
   # `time with time zone` in another time zone is the only volatile variant of a stable function
   defp time_in_other_zone?(sql) do

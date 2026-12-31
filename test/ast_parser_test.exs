@@ -798,6 +798,19 @@ defmodule ExcellentMigrations.AstParserTest do
       end
     end
 
+    # It took more than 10 seconds when strings were removed with a complicated regex
+    @tag timeout: 10_000
+    test "is recognised quickly in a very long text" do
+      text = String.duplicate("it''s long ", 400_000)
+
+      for {sql, expected} <- [
+            {"COMMENT ON TABLE recipes IS '#{text}'", []},
+            {"INSERT INTO recipes VALUES ('#{text}')", [raw_sql_executed: 1]}
+          ] do
+        assert expected == AstParser.parse({:execute, [line: 1], [sql]})
+      end
+    end
+
     test "is detected together with other SQL" do
       for sql <- @safe_sql,
           code <- [~s|execute #{sql} <> "; DROP TABLE recipes"|, "execute #{sql}, sql"] do

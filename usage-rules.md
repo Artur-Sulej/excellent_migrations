@@ -48,4 +48,4 @@ end
 ```
 
 - Put the reason in a separate comment, because the comment for the tool can have only types.
-- Don't change config of `excellent_migrations`, e.g. `skip_checks`, `start_after`, `small_tables` or `database`, unless the user asks for it.
+- Don't change config of `excellent_migrations`, e.g. `skip_checks`, `start_after`, `small_tables` or `database`, unless the user asks for it. `small_tables` is only for tables that are small and won't grow, e.g. countries, and not for ones that are small only because the application is new.

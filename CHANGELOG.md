@@ -12,7 +12,8 @@
 - Detecting a constraint validated in the same migration that adds it with `validate: false`, or that changes any
   table before. The table stays locked during the validation then
 - Config option `small_tables`, e.g. `small_tables: [:countries, :currencies]`. Operations that are dangerous
-  only because they block a large table for long are not reported for these tables
+  only because they block a large table for long are not reported for these tables. List only tables that
+  are small and won't grow
 - Detecting an index created or dropped concurrently in the same migration as other changes, e.g. `add` or
   `create table`. They are not rolled back after an error, and then the migration can't be run again
 - Optional check `config_comment_unused`, turned on with config option `enable_checks`: config comment with a type

@@ -1326,11 +1326,18 @@ config :excellent_migrations, enable_checks: [:config_comment_unused, :index_dro
 
 ## Small tables
 
-Many operations are dangerous only because they block a large table for a long time. If a table is small and stays small, e.g. a list of countries, they take milliseconds. List such tables in config:
+Many operations are dangerous only because they block a large table for a long time. In a small table they take milliseconds, so you can turn off warnings about them:
 
 ```elixir
 config :excellent_migrations, small_tables: [:countries, "currencies"]
 ```
+
+List a table only if both are true:
+
+- **It's small now**, as a rule of thumb up to 10,000 rows. Adding an index to such a table or rewriting it takes tens of milliseconds.
+- **It won't grow**, because its rows don't come from users or events, e.g. countries, currencies or roles.
+
+Don't list a table that is small only because the application is new, e.g. `users` or `orders`. When it grows, dangers in it will still be hidden. Excellent Migrations can't warn you about it, because it doesn't connect to the database.
 
 These dangers are not reported for them:
 

@@ -7,8 +7,8 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
   ## Command line options
     * `--paths` - paths of files to check, separated with commas. By default migrations from the whole
       project are checked. See README for config options.
-    * `--format github` - additionally prints commands that make GitHub Actions show warnings next to
-      lines of code in a pull request.
+    * `--format github` - additionally prints commands that make GitHub show warnings next to lines of
+      code in a pull request. It's turned on automatically in GitHub Actions.
   """
   use Mix.Task
   alias ExcellentMigrations.{FilesFinder, MessageGenerator, Runner}
@@ -35,7 +35,12 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafety do
         # Option `--paths` has priority over `start_after`
         start_after? = params == [] and not FilesFinder.start_after?()
         MessageGenerator.print_report(dangers, "warning", start_after?: start_after?)
-        if parsed[:format], do: dangers |> MessageGenerator.build_github_warnings() |> IO.write()
+
+        # GitHub reads them also from standard error, and the report can be still saved without them,
+        # e.g. to be posted as a comment
+        if parsed[:format] == "github" or MessageGenerator.github_actions?(),
+          do: IO.write(:stderr, MessageGenerator.build_github_warnings(dangers))
+
         exit({:shutdown, 1})
     end
   end

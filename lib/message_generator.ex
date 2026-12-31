@@ -46,6 +46,9 @@ defmodule ExcellentMigrations.MessageGenerator do
     ]
   end
 
+  # GitHub sets it in each job
+  def github_actions?, do: System.get_env("GITHUB_ACTIONS") == "true"
+
   # Commands that GitHub Actions shows as warnings next to lines of code in a pull request. Paths are
   # absolute, because GitHub makes them relative to the repository, also if the project is in its folder.
   # https://docs.github.com/actions/reference/workflow-commands-for-github-actions

@@ -44,8 +44,26 @@ if Code.ensure_loaded?(Credo.Check) do
       ast = SourceFile.ast(source_file)
       source_code = SourceFile.source(source_file)
       dangers = DangersDetector.detect_dangers(ast, source_code, path: source_file.filename)
+
+      if MessageGenerator.github_actions?() and not filtered_later?(source_code),
+        do: print_github_warnings(dangers, source_file.filename)
+
       Enum.map(dangers, fn {type, line} -> build_issue(type, line, issue_meta) end)
     end
+
+    # Action `setup-beam` makes GitHub show issues of Credo next to lines of code, but only if they fit
+    # in one line. Standard output can't be used, because it may be e.g. JSON.
+    defp print_github_warnings(dangers, path) do
+      warnings =
+        for({type, line} <- dangers, do: %{type: type, line: line, path: path})
+        |> MessageGenerator.build_github_warnings()
+
+      IO.write(:stderr, warnings)
+    end
+
+    # Credo hides some issues after the check: with its own comments and in `mix credo diff`
+    defp filtered_later?(source_code),
+      do: source_code =~ ~r/#\s*credo:disable/ or "diff" in System.argv()
 
     defp build_issue(danger_type, line, issue_meta) do
       format_issue(

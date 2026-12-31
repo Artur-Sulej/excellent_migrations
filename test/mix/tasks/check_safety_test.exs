@@ -7,6 +7,18 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
   @safe "test/example_migrations/20191026103003_create_table.exs"
   @dangerous "test/example_migrations/20191026103002_execute_raw_sql.exs"
 
+  # Tests run in GitHub Actions too
+  setup do
+    value = System.get_env("GITHUB_ACTIONS")
+    System.delete_env("GITHUB_ACTIONS")
+
+    on_exit(fn ->
+      if value,
+        do: System.put_env("GITHUB_ACTIONS", value),
+        else: System.delete_env("GITHUB_ACTIONS")
+    end)
+  end
+
   test "logs dangers from chosen files and exits with code 1" do
     log =
       capture_io(fn ->
@@ -31,25 +43,22 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
     assert log =~ "    test/example_migrations/20191026103006_rename_table.exs:"
   end
 
-  test "prints warnings for GitHub Actions after the report" do
-    check = fn args ->
-      capture_io(fn ->
-        assert {:shutdown, 1} == catch_exit(CheckSafety.run(["--paths", @dangerous | args]))
-      end)
-    end
+  test "prints warnings for GitHub Actions automatically" do
+    check = fn -> capture_both(fn -> CheckSafety.run(["--paths", @dangerous]) end) end
 
-    report = check.([])
-    refute report =~ "::warning"
+    assert {report, ""} = check.()
+    System.put_env("GITHUB_ACTIONS", "true")
 
-    assert check.(["--format", "github"]) =~
-             ~r/^#{Regex.escape(report)}::warning file=.*#{@dangerous},line=3,title=Raw sql executed::.*\n$/
+    # The report stays the same, because it may be saved to a file
+    assert {^report, warnings} = check.()
+    assert warnings =~ ~r/^::warning file=.*#{@dangerous},line=3,title=Raw sql executed::.*\n$/
+  end
 
-    log =
-      capture_io(fn ->
-        assert :ok == CheckSafety.run(["--paths", @safe, "--format", "github"])
-      end)
+  test "prints warnings for GitHub Actions if they are turned on" do
+    check = &capture_both(fn -> CheckSafety.run(["--paths", &1, "--format", "github"]) end)
 
-    refute log =~ "::warning"
+    assert {_report, "::warning file=" <> _} = check.(@dangerous)
+    assert {_report, ""} = check.(@safe)
   end
 
   test "raises if the format is unknown" do
@@ -94,5 +103,22 @@ defmodule Mix.Tasks.ExcellentMigrations.CheckSafetyTest do
   test "logs that there are no dangers" do
     log = capture_io(fn -> assert :ok == CheckSafety.run(["--paths", @safe]) end)
     assert log =~ "No dangerous operations detected in migrations."
+  end
+
+  # Returns the report from standard output and warnings from standard error
+  defp capture_both(fun) do
+    run = fn ->
+      try do
+        fun.()
+      catch
+        :exit, {:shutdown, 1} -> :dangerous
+      end
+    end
+
+    warnings =
+      capture_io(:stderr, fn -> send(self(), {:report, capture_io(fn -> run.() end)}) end)
+
+    assert_received {:report, report}
+    {report, ~r/^::warning .*\n/m |> Regex.scan(warnings) |> Enum.join()}
   end
 end

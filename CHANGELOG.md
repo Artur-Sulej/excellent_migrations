@@ -21,6 +21,7 @@
   [usage_rules](https://hex.pm/packages/usage_rules)
 - Option `--format github` of `mix excellent_migrations.check_safety`. GitHub Actions shows each warning next to
   its line of code in a pull request
+- In GitHub Actions the mix task shows warnings next to lines of code in a pull request automatically
 - Detecting data read after a table is changed in the same migration, e.g. with `repo().all(query)`. The table
   stays locked until the migration ends, so a slow query blocks reads and writes
 
@@ -37,6 +38,8 @@
 - Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
 - Mix tasks no longer hang in Windows if a project has symbolic links that make a loop
 - Message about columns with a default. It said that old versions of MySQL and MariaDB block writes
+- In GitHub Actions issues of the Credo check are shown next to lines of code again. Since 0.2.1 their messages
+  were too long for action `setup-beam`
 
 ## [0.3.0] - 2026-12-29
 ### Removed

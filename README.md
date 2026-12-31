@@ -109,14 +109,14 @@ separated with commas:
 
 ### GitHub Actions
 
-With option `--format github` each warning is also shown next to its line of code in the pull request:
+In GitHub Actions each warning is also shown next to its line of code in the pull request. It works automatically, both in the mix task and in the Credo check:
 
 ```yaml
 - name: Check migrations
-  run: mix excellent_migrations.check_safety --format github
+  run: mix excellent_migrations.check_safety
 ```
 
-GitHub shows at most 10 warnings from one step. The log always has all of them.
+GitHub shows at most 10 warnings from one step. The log always has all of them. If you run the task in your own container, so that it doesn't have the variable `GITHUB_ACTIONS`, add option `--format github`. To turn it off, e.g. because you already use another tool for it, clear the variable: `GITHUB_ACTIONS= mix credo`.
 
 To check only migrations that are added or changed in the pull request:
 
@@ -132,7 +132,7 @@ To check only migrations that are added or changed in the pull request:
   run: |
     files=$(git -c core.quotePath=false diff --name-only --relative --diff-filter=d "origin/$GITHUB_BASE_REF..." -- '*/migrations/*.exs')
     if [ -n "$files" ]; then
-      mix excellent_migrations.check_safety --format github --paths "$(echo "$files" | paste -s -d , -)"
+      mix excellent_migrations.check_safety --paths "$(echo "$files" | paste -s -d , -)"
     fi
 ```
 

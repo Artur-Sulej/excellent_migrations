@@ -17,7 +17,7 @@ in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:excellent_migrations, "~> 0.3", only: [:dev, :test], runtime: false}
+    {:excellent_migrations, "~> 0.4", only: [:dev, :test], runtime: false}
   ]
 end
 ```
@@ -73,7 +73,7 @@ Each issue tells why the operation is dangerous and how to fix it:
 ┃
 ┃ [W] ↗ Json column added. In Postgres, type `json` has no equality operator, so queries with
 ┃       `SELECT DISTINCT` can fail. Fix: Use `:jsonb`. More:
-┃       https://github.com/Artur-Sulej/excellent_migrations/blob/v0.3.0/README.md#adding-a-json-column
+┃       https://github.com/Artur-Sulej/excellent_migrations/blob/v0.4.0/README.md#adding-a-json-column
 ┃       priv/repo/migrations/20211024133700_create_recipes.exs:13 #(Cookbook.Repo.Migrations.CreateRecipes.up)
 ```
 
@@ -91,14 +91,14 @@ and lists all places:
   Fix: In Postgres, use `concurrently: true` in a separate migration with
        `@disable_ddl_transaction true` and `@disable_migration_lock true`. In MySQL, do it when
        there is little traffic.
-  More: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.3.0/README.md#adding-an-index-non-concurrently
+  More: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.4.0/README.md#adding-an-index-non-concurrently
   Found in:
     priv/repo/migrations/20211024133705_create_index_on_veggies.exs:4
     priv/repo/migrations/20211026080012_create_index_on_recipes.exs:7
 
 Potentially dangerous operations: 2, files: 2
 Some are reported also after the fix, e.g. a column removed in the second deployment.
-After you make sure that an operation is safe, mark it as safe: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.3.0/README.md#assuring-safety
+After you make sure that an operation is safe, mark it as safe: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.4.0/README.md#assuring-safety
 You can also read it offline in deps/excellent_migrations/README.md
 ```
 

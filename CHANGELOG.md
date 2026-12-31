@@ -2,45 +2,53 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+This version finds dangers that were missed before, so migrations that passed the check may now be
+reported. Set `start_after` to skip the old ones.
+
 ### Added
-- Detecting required columns without a default added to an existing table, e.g. `add :size, :integer, null: false`
-  or `timestamps()`. In Postgres they fail if the table has any rows
-- Detecting raw queries, e.g. `repo().query!("UPDATE ...")` or `Ecto.Adapters.SQL.query!(repo(), "UPDATE ...")`.
-  A simple `SELECT` that only reads data is not reported
-- Detecting indexes that are not created directly, e.g. defined in a variable, a list or a function and then
-  created with `create(index)` or `Enum.each(indexes, &create/1)`. Each `index(...)` outside of `down` counts
-- Detecting a constraint validated in the same migration that adds it with `validate: false`, or that changes any
-  table before. The table stays locked during the validation then
+New dangers:
+- Required column without a default added to an existing table, e.g. `add :size, :integer, null: false` or
+  `timestamps()`. In Postgres it fails if the table has any rows
+- Raw queries, e.g. `repo().query!("UPDATE ...")` or `Ecto.Adapters.SQL.query!(repo(), "UPDATE ...")`. A simple
+  `SELECT` that only reads data is not reported
+- Indexes that are not created directly, e.g. defined in a variable, a list or a function and then created with
+  `create(index)` or `Enum.each(indexes, &create/1)`. Each `index(...)` outside of `down` counts
+- Index created or dropped concurrently in the same migration as other changes, e.g. `add` or `create table`. They
+  are not rolled back after an error, and then the migration can't be run again
+- Constraint validated in the same migration that adds it with `validate: false`, or that changes any table before.
+  The table stays locked during the validation then
+- Data read after a table is changed in the same migration, e.g. with `repo().all(query)`. The table stays locked
+  until the migration ends, so a slow query blocks reads and writes
+
+New options:
 - Config option `small_tables`, e.g. `small_tables: [:countries, :currencies]`. Operations that are dangerous
   only because they block a large table for long are not reported for these tables. List only tables that
   are small and won't grow
-- Detecting an index created or dropped concurrently in the same migration as other changes, e.g. `add` or
-  `create table`. They are not rolled back after an error, and then the migration can't be run again
+- In GitHub Actions `mix excellent_migrations.check_safety` shows each warning next to its line of code in a pull
+  request. It works automatically. There is also option `--format github`, for containers without the variable
+  `GITHUB_ACTIONS`
 - Optional check `config_comment_unused`, turned on with config option `enable_checks`: config comment with a type
   that doesn't hide any danger
 - Rules for AI tools in `usage-rules.md`, which can be added to `AGENTS.md` with
   [usage_rules](https://hex.pm/packages/usage_rules)
-- Option `--format github` of `mix excellent_migrations.check_safety`. GitHub Actions shows each warning next to
-  its line of code in a pull request
-- In GitHub Actions the mix task shows warnings next to lines of code in a pull request automatically
-- Detecting data read after a table is changed in the same migration, e.g. with `repo().all(query)`. The table
-  stays locked until the migration ends, so a slow query blocks reads and writes
 
 ### Changed
-- Mix tasks suggest `start_after` if dangers are found in 10 or more files
-- `modify` is no longer reported as `column_type_changed` if option `from` shows that the type stays the same, e.g.
-  `modify :size, :integer, null: true, from: {:integer, null: false}`
 - Safe SQL is no longer reported as `raw_sql_executed`: `ALTER TABLE ... VALIDATE CONSTRAINT`, setting timeouts
   and other session settings, `COMMENT ON`, `CREATE EXTENSION`, `CREATE SCHEMA`, `CREATE TYPE`, and a
   simple `SELECT` that only reads data
+- `modify` is no longer reported as `column_type_changed` if option `from` shows that the type stays the same, e.g.
+  `modify :size, :integer, null: true, from: {:integer, null: false}`
 - The second argument of `execute(up, down)` is checked only with `check_down: true`, just like function `down`
+- Mix tasks suggest `start_after` if dangers are found in 10 or more files
 
 ### Fixed
-- Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
-- Mix tasks no longer hang in Windows if a project has symbolic links that make a loop
-- Message about columns with a default. It said that old versions of MySQL and MariaDB block writes
 - In GitHub Actions issues of the Credo check are shown next to lines of code again. Since 0.2.1 their messages
   were too long for action `setup-beam`
+- Advice about exclusion constraints. It recommended `validate: false`, which Postgres doesn't support for them
+- Operations on a table created in the same migration with `prefix: prefix()` are no longer reported
+- Message about columns with a default. It said that old versions of MySQL and MariaDB block writes
+- Mix tasks no longer hang in Windows if a project has symbolic links that make a loop
 
 ## [0.3.0] - 2026-12-29
 ### Removed
@@ -178,7 +186,8 @@ reported. Set `start_after` to skip the old ones.
 ### Added
 - First release!
 
-[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.0...v0.2.1

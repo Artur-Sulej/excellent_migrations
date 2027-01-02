@@ -24,6 +24,7 @@ reported. Set `skip_older_than_days` to skip the old ones.
   `List` and `MapSet`
 - Dangers are found if a renamed or dropped table is not given directly, e.g. in `rename my_table(), to: new_table()`
   and `Enum.each(tables, &drop/1)`, and if a `json` column is an array or is changed with `modify`
+- SQL with a very long word outside of apostrophes is checked fast. 20,000 letters took seconds
 - Warnings are not shown twice in GitHub Actions with `mix credo --format github`, which is added in Credo 1.8
 
 ## [0.4.0] - 2026-12-31

@@ -33,6 +33,7 @@ jobs:
             otp: '26.0'
           - elixir: '1.20.5'
             otp: '29.2'
+            format: true
           - elixir: '1.20.5'
             otp: '29.2'
             os: 'windows-latest'
@@ -57,5 +58,92 @@ jobs:
         run: |
           sed -i 's/{:credo, "[^"]*"/{:credo, "${{ matrix.credo }}"/' mix.exs
           mix deps.update credo
+      - name: Check that it compiles without warnings
+        run: mix compile --force --warnings-as-errors
+        env:
+          # Without ExDoc, which needs newer Elixir
+          MIX_ENV: test
+      - name: Check formatting
+        if: matrix.format
+        run: mix format --check-formatted
       - name: Run tests
         run: mix test
+
+  # Other tools read the output, so the built package is used in a new project with real Credo and Ecto
+  real_project:
+    name: Real project (Credo ${{ matrix.credo }}, Ecto ${{ matrix.ecto || 'none' }}, Elixir ${{ matrix.elixir }})
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Libraries used by Ecto need Elixir 1.12
+          - { credo: '1.5.0', ecto: '', elixir: '1.11.4', otp: '24.3', os: 'ubuntu-22.04' }
+          - { credo: '1.5.6', ecto: '3.6.0', elixir: '1.12.3', otp: '24.3', os: 'ubuntu-22.04' }
+          - { credo: '1.6.7', ecto: '3.9.0', elixir: '1.13.4', otp: '25.3', os: 'ubuntu-24.04' }
+          - { credo: '1.7.0', ecto: '3.11.0', elixir: '1.14.5', otp: '25.3', os: 'ubuntu-24.04' }
+          - { credo: '~> 1.7', ecto: '~> 3.15', elixir: '1.20.5', otp: '29.2' }
+          - { credo: '1.8.0-rc.0', ecto: '~> 3.15', elixir: '1.20.5', otp: '29.2' }
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CREDO: ${{ matrix.credo }}
+      ECTO_SQL: ${{ matrix.ecto }}
+      DATABASE_URL: ecto://postgres:postgres@localhost/real_project
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+      - name: Install dependencies
+        run: mix deps.get
+      # Only for tests of the library, the project has its own version
+      - name: Use an older version of Credo
+        if: matrix.elixir == '1.11.4' || matrix.elixir == '1.12.3'
+        run: |
+          sed -i 's/{:credo, "[^"]*"/{:credo, "1.6.7"/' mix.exs
+          mix deps.update credo
+      - name: Run tests
+        run: mix test test/real_project_test.exs --only real_project
+
+  # Databases can be started like above only in Linux, so tests with Ecto are skipped
+  real_project_windows:
+    name: Real project in Windows (Credo ~> 1.7, Elixir 1.20.5)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.20.5'
+          otp-version: '29.2'
+      - name: Install dependencies
+        run: mix deps.get
+      - name: Run tests
+        run: mix test test/real_project_test.exs --only real_project
+
+  compare:
+    name: Comparison with the last release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.20.5'
+          otp-version: '29.2'
+      - name: Compare results on migrations from public projects
+        run: |
+          elixir scripts/compare_with_release.exs > comparison.md
+          cat comparison.md
+          cat comparison.md >> "$GITHUB_STEP_SUMMARY"

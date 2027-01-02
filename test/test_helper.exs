@@ -1,2 +1,3 @@
-if match?({:win32, _}, :os.type()), do: ExUnit.configure(exclude: [:unix])
+windows? = match?({:win32, _}, :os.type())
+ExUnit.configure(exclude: [:real_project | if(windows?, do: [:unix], else: [])])
 ExUnit.start()

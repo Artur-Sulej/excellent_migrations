@@ -64,6 +64,7 @@ You don't need a database, because the library only reads code of migrations. Te
 1. Add its type to `DangersDetector` and `DangerExplanations`, with a reason and a fix.
 1. If it's a danger only in some databases, add it to `DatabaseConfig`.
 1. In `README.md` add a section with a BAD and a GOOD example, and add the type to the list of operation types. Tests check that the BAD example is reported and the GOOD one is not.
+1. Add it to `test/ways_of_writing_test.exs`, which checks that it's found in all ways of writing it.
 1. Add a line to `CHANGELOG.md`.
 
 A false alarm costs people time too, so test also similar code that is safe.

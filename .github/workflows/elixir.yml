@@ -31,6 +31,12 @@ jobs:
             os: 'ubuntu-24.04'
           - elixir: '1.15.7'
             otp: '26.0'
+          - elixir: '1.17.3'
+            otp: '27.3'
+          - elixir: '1.18.4'
+            otp: '27.3'
+          - elixir: '1.19.6'
+            otp: '28.5'
           - elixir: '1.20.5'
             otp: '29.2'
             format: true
@@ -83,6 +89,7 @@ jobs:
           - { credo: '1.5.6', ecto: '3.6.0', elixir: '1.12.3', otp: '24.3', os: 'ubuntu-22.04' }
           - { credo: '1.6.7', ecto: '3.9.0', elixir: '1.13.4', otp: '25.3', os: 'ubuntu-24.04' }
           - { credo: '1.7.0', ecto: '3.11.0', elixir: '1.14.5', otp: '25.3', os: 'ubuntu-24.04' }
+          - { credo: '1.7.12', ecto: '3.13.5', elixir: '1.18.4', otp: '27.3' }
           - { credo: '~> 1.7', ecto: '~> 3.15', elixir: '1.20.5', otp: '29.2' }
           - { credo: '1.8.0-rc.0', ecto: '~> 3.15', elixir: '1.20.5', otp: '29.2' }
     services:

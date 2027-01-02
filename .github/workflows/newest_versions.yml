@@ -46,5 +46,11 @@ jobs:
           MIX_ENV: test
       - name: Run tests
         run: mix test
+      # Different ones each time. If it fails, the migration is in the log.
+      - name: Run many random migrations
+        run: mix test test/executed_migrations_test.exs
+        env:
+          SEED: ${{ github.run_number }}
+          MIGRATIONS: '10000'
       - name: Run tests in a real project
         run: mix test test/real_project_test.exs --only real_project

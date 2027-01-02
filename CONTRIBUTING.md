@@ -30,12 +30,21 @@ You can use AI tools, also for most of the work. It's still your change, so:
 
 Issues and pull requests that nobody checked before sending may be closed without a review.
 
+Most AI tools read [`AGENTS.md`](AGENTS.md) on their own. It has rules for changing this library, and a list of what to check before a change is ready. It's useful for people too.
+
 ## Running tests
 
 ```sh
 mix deps.get
 mix test
 mix format
+```
+
+CI also tests the built package in a new project with real Credo and Ecto, and compares results with the last release on migrations from public projects. You can do the same:
+
+```sh
+mix test --only real_project
+elixir scripts/compare_with_release.exs
 ```
 
 You don't need a database, because the library only reads code of migrations. Tests run on Elixir 1.11 and newer, also in Windows, so don't use functions that were added to Elixir later.

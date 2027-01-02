@@ -97,6 +97,7 @@ and lists all places:
     priv/repo/migrations/20211026080012_create_index_on_recipes.exs:7
 
 Potentially dangerous operations: 2, files: 2
+Dangerous migrations older than 30 days: 2. If they were already run, you can skip them with `skip_older_than_days` in config: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.4.0/README.md#existing-migrations
 Some are reported also after the fix, e.g. a column removed in the second deployment.
 After you make sure that an operation is safe, mark it as safe: https://github.com/Artur-Sulej/excellent_migrations/blob/v0.4.0/README.md#assuring-safety
 You can also read it offline in deps/excellent_migrations/README.md
@@ -118,7 +119,7 @@ In GitHub Actions each warning is also shown next to its line of code in the pul
 
 GitHub shows at most 10 warnings from one step. The log always has all of them. If you run the task in your own container, so that it doesn't have the variable `GITHUB_ACTIONS`, add option `--format github`. To turn it off, e.g. because you already use another tool for it, clear the variable: `GITHUB_ACTIONS= mix credo`.
 
-To check only migrations that are added or changed in the pull request:
+To check only migrations that are added or changed in the pull request, no matter how old they are:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -145,8 +146,10 @@ It works for pull requests, because only they have `GITHUB_BASE_REF`. In other C
 Running this task will first analyze migrations. If no dangers are detected it will proceed and
 run `mix ecto.migrate`. If there are any, it will print errors and stop.
 
-All migrations are analyzed, also the ones that were already run, so in an existing project set
-[`start_after`](#existing-migrations) first. Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of
+All migrations are analyzed, also the ones that were already run, so in an existing project [skip old ones](#existing-migrations)
+first. The task doesn't know which ones were run. If a skipped migration was not, it's run without analyzing it.
+
+Options are passed to `mix ecto.migrate`. If `--migrations-path` is one of
 them, only this folder is analyzed. Other options, e.g. `--repo`, don't change what is analyzed.
 
 ### AI tools
@@ -1408,14 +1411,59 @@ folders in your `.credo.exs` file.
 
 ## Existing migrations
 
-To skip analyzing migrations that were created before adding this package, set timestamp from the
-last migration in `start_after` in config:
+By default all migrations are checked, also the ones that were run in production long ago. Warnings about them don't help anymore, so you can skip them:
 
 ```elixir
-config :excellent_migrations, start_after: "20191026080101"
+# Skip migrations older than 90 days
+config :excellent_migrations, skip_older_than_days: 90
 ```
 
-Files without a timestamp in the name, e.g. `helpers.exs`, are skipped then too, because Ecto doesn't run them.
+You set it once, and it keeps working as time goes by. The age is taken from the timestamp in the name of the file.
+
+**How many days?** More than your migrations usually need to get from a pull request to production. 90 is a good start. With a lower number, e.g. 30, a migration from a pull request that waited long can be skipped before anybody sees its warnings.
+
+**How will I know about it?** Nothing is skipped until you set it. If dangers are found in migrations older than 30 days, mix tasks and the Credo check remind you about this option:
+
+```
+Dangerous migrations older than 30 days: 28. If they were already run, you can skip them
+with `skip_older_than_days` in config: https://...
+```
+
+When it's set, mix tasks tell how many migrations were skipped. The Credo check skips them without a message.
+
+### Skipping up to a chosen migration
+
+You can also skip everything up to one migration, e.g. the last one created before you added this package. Set its timestamp:
+
+```elixir
+config :excellent_migrations, start_after: "20260601080000"
+```
+
+It doesn't change as time goes by, so migrations created later are always checked.
+
+### Using both options
+
+If you set both, the one that checks more migrations is used. For example, on 2 January 2027:
+
+| `start_after` | `skip_older_than_days` | Checked migrations |
+|---|---|---|
+| not set | not set | All |
+| not set | `90` | Since 4 October 2026 |
+| `"20260601"` | not set | Since 1 June 2026 |
+| `"20260601"` | `90` | Since 1 June 2026, because it's more than the last 90 days |
+| `"20261220"` | `90` | Since 4 October 2026, because it's more than since 20 December |
+
+### What is always checked
+
+- **Files from option `--paths`**, no matter how old they are. For example, you can [check all files changed in a pull request](#github-actions).
+- **Names without a date**, e.g. `1_create_recipes.exs`. Ecto accepts any number there, so their age is not known. Only `start_after` can skip them, because it compares numbers. It also skips files without a number, e.g. `helpers.exs`, because Ecto doesn't run them.
+
+### New migrations with an old date
+
+If you skip old migrations, a new one with an old date in its name is skipped too. To avoid it:
+
+- Create migrations with `mix ecto.gen.migration`, and don't make up timestamps.
+- If you come back to an old pull request, change the timestamp of its migration before you merge it.
 
 ## Similar tools & resources
 

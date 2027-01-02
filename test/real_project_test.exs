@@ -197,6 +197,53 @@ defmodule ExcellentMigrations.RealProjectTest do
     assert File.regular?(Path.expand(readme, folder)), readme
   end
 
+  describe "old migrations" do
+    @suggestion "Dangerous migrations older than 30 days: 1."
+
+    test "are checked, and how to skip them is told once to people", %{project: project} do
+      result = run(project, ["excellent_migrations.check_safety"])
+      assert {1, 0} == {count(result.stdout, @suggestion), count(result.stderr, @suggestion)}
+
+      for args <- [[], ["--strict"], ["--format", "oneline"]] do
+        result = run(project, ["credo" | args])
+        assert {1, 0} == {count(result.stderr, @suggestion), count(result.stdout, @suggestion)}
+      end
+
+      path = "#{@folder}/20190102000000_drop_soups.exs"
+
+      for args <- [["--format", "json"], ["--format", "flycheck"], ["--read-from-stdin", path]] do
+        result = run(project, ["credo" | args], input: path)
+        refute result.stdout <> result.stderr =~ "Dangerous migrations", inspect(args)
+      end
+    end
+
+    test "are skipped if it's configured", %{project: project} do
+      path = Path.join(project, "config/config.exs")
+      config = File.read!(path)
+
+      # The next run prints that it was compiled again, so it can't be in another test
+      on_exit(fn ->
+        File.write!(path, config)
+        run(project, ["credo"])
+      end)
+
+      File.write!(path, config <> "\nconfig :excellent_migrations, skip_older_than_days: 90\n")
+      run(project, ["credo"])
+
+      result = run(project, ["excellent_migrations.check_safety"])
+      expected = Enum.reject(expected_dangers(), fn {name, _, _} -> name =~ "drop_soups" end)
+      assert expected == dangers_from_report(result.stdout)
+      assert result.stdout =~ "Skipped 2 migrations older than 90 days."
+
+      result = run(project, ["credo"])
+      expected = Enum.reject(expected_issues(), fn {name, _, _} -> name =~ "drop_soups" end)
+      assert places(expected) == places_from_text(result.stdout)
+      refute result.stderr =~ "Dangerous migrations"
+    end
+  end
+
+  defp count(text, part), do: length(String.split(text, part)) - 1
+
   if @ecto_sql do
     defp tables(project) do
       code =
@@ -228,6 +275,25 @@ defmodule ExcellentMigrations.RealProjectTest do
         assert result.stdout =~ "[error] Table dropped"
         assert tables(project) =~ "recipes"
         refute tables(project) =~ "soups"
+      end
+
+      # Ecto and the check have to understand names in the same way, or something would be run unchecked
+      test "all names accepted by Ecto are checked", %{project: project} do
+        names =
+          ~w(1_a 002_b 2019_01_01_c 20190101_d 201901011200_e 1546300800_f 20191301000000_g 20991231000000_h)
+
+        for name <- names,
+            do: create_migration(project, "#{name}.exs", "create table(:table_#{name})")
+
+        assert run(project, ["excellent_migrations.migrate"]).code == 0
+        created = tables(project)
+        for name <- names, do: assert(created =~ "table_#{name}", name)
+
+        for name <- names,
+            do: create_migration(project, "#{name}.exs", "drop table(:table_#{name})")
+
+        report = run(project, ["excellent_migrations.check_safety"]).stdout
+        for name <- names, do: assert(report =~ "/#{name}.exs:5", name)
       end
 
       # If it fails, there is something new in Ecto. Check if it can be dangerous and if it's detected,
@@ -353,7 +419,8 @@ defmodule ExcellentMigrations.RealProjectTest do
     ]
 
     stderr = Path.join(project, "stderr.txt")
-    args = ["-c", ~s(exec mix "$@" 2> stderr.txt), "sh" | args]
+    input = opts[:input] || "/dev/null"
+    args = ["-c", ~s(exec mix "$@" 2> stderr.txt < "#{input}"), "sh" | args]
     {stdout, code} = System.cmd("sh", args, cd: project, env: env)
     %{stdout: stdout, stderr: File.read!(stderr), code: code}
   end

@@ -26,8 +26,8 @@ defmodule ExcellentMigrations.Runner do
       choose files then.
     * Otherwise all migrations in a project are analyzed, or only the ones from folders set in
       application env `:excellent_migrations, :migrations_paths`.
-    * If application env `:excellent_migrations, :start_after` is set, only the ones of them with a newer
-      timestamp are analyzed.
+    * If `:start_after` or `:skip_older_than_days` is set in application env `:excellent_migrations`, older
+      ones of them are not analyzed.
 
   """
   @spec check_migrations(migrations_paths: [String.t()]) :: :safe | {:dangerous, [danger]}

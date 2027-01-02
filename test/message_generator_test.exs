@@ -45,25 +45,26 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
              |> IO.iodata_to_binary()
   end
 
-  test "suggests to skip old migrations if there are many of them" do
-    suggestion =
-      "\nTo skip old migrations, set `start_after` in config: " <>
-        "https://github.com/Artur-Sulej/excellent_migrations/blob/v#{@version}/README.md#existing-migrations\n"
-
-    build_report = fn files, opts ->
-      for(
-        file <- 1..files,
-        line <- 1..2,
-        do: %{type: :column_removed, path: "#{file}.exs", line: line}
-      )
+  test "tells about old migrations" do
+    build_report = fn opts ->
+      [%{type: :column_removed, path: "a.exs", line: 1}]
       |> MessageGenerator.build_report("warning", opts)
       |> IO.iodata_to_binary()
     end
 
-    assert build_report.(10, start_after?: true) =~ suggestion
-    refute build_report.(9, start_after?: true) =~ suggestion
-    refute build_report.(10, start_after?: false) =~ suggestion
-    refute build_report.(10, []) =~ suggestion
+    assert build_report.(skipped: {95, 90}) =~
+             "files: 1\nSkipped 95 migrations older than 90 days.\nSome are"
+
+    assert build_report.(skipped: {1, 1}) =~ "\nSkipped 1 migration older than 1 day.\n"
+
+    assert build_report.(skipped: {0, nil}, to_skip: {1, 30}) =~
+             "files: 1\nDangerous migrations older than 30 days: 1. If they were already run, you can skip " <>
+               "them with `skip_older_than_days` in config: https://github.com/Artur-Sulej/" <>
+               "excellent_migrations/blob/v#{@version}/README.md#existing-migrations\nSome are"
+
+    for opts <- [[], [skipped: {0, 90}, to_skip: {0, 30}]],
+        do: assert(build_report.(opts) =~ "files: 1\nSome are")
+
     assert "existing-migrations" in readme_anchors()
   end
 
@@ -77,7 +78,8 @@ defmodule ExcellentMigrations.MessageGeneratorTest do
         %{type: :index_not_concurrently, path: path, line: line}
       end
       |> MessageGenerator.build_report("warning",
-        local_readme: "deps/excellent_migrations/README.md"
+        local_readme: "deps/excellent_migrations/README.md",
+        to_skip: {2, 30}
       )
       |> IO.iodata_to_binary()
 

@@ -5,6 +5,7 @@ if Code.ensure_loaded?(Credo.Check) do
     """
 
     alias ExcellentMigrations.{
+      AgeFilter,
       DangersDetector,
       FilesFinder,
       MessageGenerator
@@ -30,6 +31,16 @@ if Code.ensure_loaded?(Credo.Check) do
         """
       ]
 
+    # Formats for people. Others are read by tools, which may not expect anything else.
+    @readable_formats [nil, "oneline"]
+
+    @doc false
+    def run_on_all_source_files(exec, source_files, params) do
+      result = super(exec, source_files, params)
+      if printed_for_people?(exec), do: suggest_skipping(exec, source_files)
+      result
+    end
+
     @doc false
     def run(source_file, params \\ []) do
       if FilesFinder.relevant_file?(source_file.filename) do
@@ -49,6 +60,38 @@ if Code.ensure_loaded?(Credo.Check) do
         do: print_github_warnings(dangers, source_file.filename)
 
       Enum.map(dangers, fn {type, line} -> build_issue(type, line, issue_meta) end)
+    end
+
+    # Other fields of `exec` are different in Credo 1.8. Editors use standard input to check single files,
+    # so there it would be printed each time.
+    defp printed_for_people?(%{cli_options: %{command: "diff"}}), do: false
+
+    defp printed_for_people?(%{cli_options: %{switches: switches}}),
+      do: switches[:format] in @readable_formats and switches[:read_from_stdin] != true
+
+    defp printed_for_people?(_exec), do: false
+
+    # Issues are about single files, so it's printed once after all of them are checked
+    defp suggest_skipping(exec, source_files) do
+      dangerous =
+        for %{check: __MODULE__, filename: path} <- Execution.get_issues(exec),
+            into: MapSet.new(),
+            do: path
+
+      dangers =
+        for %{filename: path} = source_file <- source_files,
+            path in dangerous,
+            not filtered_later?(SourceFile.source(source_file)),
+            do: %{path: path}
+
+      if dangers != [] do
+        config = Application.get_all_env(:excellent_migrations)
+
+        suggestion =
+          dangers |> AgeFilter.count_to_skip(config) |> MessageGenerator.build_suggestion()
+
+        IO.write(:stderr, suggestion)
+      end
     end
 
     # Action `setup-beam` makes GitHub show issues of Credo next to lines of code, but only if they fit

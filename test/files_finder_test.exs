@@ -176,7 +176,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
     end
   end
 
-  describe "get_paths_from_folders/2" do
+  describe "split_paths_from_folders/2" do
     @describetag :tmp_dir
 
     test "finds files only in given folders, also in dependencies", %{tmp_dir: tmp_dir} do
@@ -189,7 +189,7 @@ defmodule ExcellentMigrations.FilesFinderTest do
         end
 
       folder = Path.join(tmp_dir, "deps/a/migrations")
-      find = &FilesFinder.get_paths_from_folders(&1, start_after: &2)
+      find = &(&1 |> FilesFinder.split_paths_from_folders(start_after: &2) |> elem(0))
 
       assert [migration, nested] == find.([folder, folder <> "/"], nil)
       assert [migration, nested] == find.([folder], 20_191_026_103_001)

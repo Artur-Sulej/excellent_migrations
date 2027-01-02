@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.5.0] - 2027-01-02
 This version finds dangers that were missed before, so migrations that passed the check may now be
 reported. Set `skip_older_than_days` to skip the old ones.
 
@@ -14,16 +16,25 @@ reported. Set `skip_older_than_days` to skip the old ones.
   days. Before only mix tasks suggested `start_after`, if there were at least 10 files with dangers
 
 ### Fixed
-- Values from module attributes and variables are read, if they are set only once. Dangers are found e.g. in
-  `drop @table` and `add :author_id, @reference`, and SQL like `query = "SELECT ..."` is known to be safe
-- Operations in `after_transaction(repo)` from Ecto 3.15 are no longer reported as the ones that wait for a locked
-  table, e.g. validation of a constraint. The transaction is closed then, so nothing is locked
-- Dangers are found also if a repo has another name than `Repo`, e.g. `ReadRepo.delete_all(query)`,
-  `@repo.query!(sql)` or a variable, like in `after_transaction(repo)` from Ecto 3.15. Functions like
-  `insert!` and `query!` are checked in any module, e.g. `MyApp.DB.insert!(recipe)`, apart from `Map`, `Keyword`,
-  `List` and `MapSet`
-- Dangers are found if a renamed or dropped table is not given directly, e.g. in `rename my_table(), to: new_table()`
-  and `Enum.each(tables, &drop/1)`, and if a `json` column is an array or is changed with `modify`
+Dangers that were missed:
+- Queries run with a repo that has another name than `Repo`, e.g. `ReadRepo.delete_all(query)`,
+  `@repo.query!(sql)`, or a variable, like in `after_transaction(repo)` from Ecto 3.15. Functions like `insert!` and
+  `query!` are checked in any module, e.g. `MyApp.DB.insert!(recipe)`, apart from `Map`, `Keyword`, `List` and
+  `MapSet`
+- Tables, types and options from a module attribute or a variable that is set only once, e.g. `drop @table` or
+  `add :author_id, @reference`
+- Renamed or dropped tables that are not given directly, e.g. `rename my_table(), to: new_table()` or
+  `Enum.each(tables, &drop/1)`
+- Functions called with an alias, e.g. `alias Ecto.Migration, as: M` and `M.drop(M.table(:recipes))`
+- Too many columns of an index given as `~w(name size color weight)a`
+- `json` columns that are arrays or are changed with `modify`
+
+False alarms:
+- SQL from a module attribute or a variable is known to be safe, e.g. `query = "SELECT ..."`
+- Operations in `after_transaction(repo)` from Ecto 3.15 are not reported as the ones that wait for a locked table,
+  e.g. validation of a constraint. The transaction is closed then, so nothing is locked
+
+Other:
 - SQL with a very long word outside of apostrophes is checked fast. 20,000 letters took seconds
 - Warnings are not shown twice in GitHub Actions with `mix credo --format github`, which is added in Credo 1.8
 
@@ -211,7 +222,8 @@ reported. Set `start_after` to skip the old ones.
 ### Added
 - First release!
 
-[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/artur-sulej/excellent_migrations/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/artur-sulej/excellent_migrations/compare/v0.2.1...v0.2.2

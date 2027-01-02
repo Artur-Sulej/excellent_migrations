@@ -12,6 +12,8 @@
   days. Before only mix tasks suggested `start_after`, if there were at least 10 files with dangers
 
 ### Fixed
+- Operations in `after_transaction(repo)` from Ecto 3.15 are no longer reported as the ones that wait for a locked
+  table, e.g. validation of a constraint. The transaction is closed then, so nothing is locked
 - Dangers are found also if a repo has another name than `Repo`, e.g. `ReadRepo.delete_all(query)`,
   `@repo.query!(sql)` or a variable, like in `after_transaction(repo)` from Ecto 3.15. Functions `insert_all`,
   `update_all`, `delete_all` and `query` are checked in any module, e.g. `MyApp.DB.query!(sql)`

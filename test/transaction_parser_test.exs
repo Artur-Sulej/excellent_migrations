@@ -100,6 +100,36 @@ defmodule ExcellentMigrations.TransactionParserTest do
     end
   end
 
+  test "does not detect operations after the transaction, because nothing is locked anymore" do
+    after_transaction = fn head ->
+      """
+      def change do
+        #{@constraint}
+      end
+
+      def #{head} do
+        repo.query!("ALTER TABLE recipes VALIDATE CONSTRAINT positive")
+        repo.all("recipes")
+      end
+      """
+    end
+
+    for head <- ["after_transaction(repo)", "after_transaction(repo) when repo == MyApp.Repo"],
+        do: assert([] == parse(after_transaction.(head)), head)
+
+    # It has its own transaction
+    code = after_transaction.("after_transaction(repo)")
+    code = String.replace(code, "repo.all", "repo.transaction(fun)\n    repo.all")
+    assert [constraint_validated_in_same_migration: 6, query_while_table_locked: 8] == parse(code)
+
+    # It's still in the transaction
+    for head <- ["before_commit", "before_commit()", "helper(repo)"] do
+      assert [constraint_validated_in_same_migration: 6, query_while_table_locked: 7] ==
+               parse(after_transaction.(head)),
+             head
+    end
+  end
+
   test "does not detect a constraint that is not validated under a lock" do
     for code <- [
           @constraint,

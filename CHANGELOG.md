@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+This version finds dangers that were missed before, so migrations that passed the check may now be
+reported. Set `skip_older_than_days` to skip the old ones.
 
 ### Added
 - Config option `skip_older_than_days`, e.g. `skip_older_than_days: 90`. Older migrations are not checked, and
@@ -17,8 +19,11 @@
 - Operations in `after_transaction(repo)` from Ecto 3.15 are no longer reported as the ones that wait for a locked
   table, e.g. validation of a constraint. The transaction is closed then, so nothing is locked
 - Dangers are found also if a repo has another name than `Repo`, e.g. `ReadRepo.delete_all(query)`,
-  `@repo.query!(sql)` or a variable, like in `after_transaction(repo)` from Ecto 3.15. Functions `insert_all`,
-  `update_all`, `delete_all` and `query` are checked in any module, e.g. `MyApp.DB.query!(sql)`
+  `@repo.query!(sql)` or a variable, like in `after_transaction(repo)` from Ecto 3.15. Functions like
+  `insert!` and `query!` are checked in any module, e.g. `MyApp.DB.insert!(recipe)`, apart from `Map`, `Keyword`,
+  `List` and `MapSet`
+- Dangers are found if a renamed or dropped table is not given directly, e.g. in `rename my_table(), to: new_table()`
+  and `Enum.each(tables, &drop/1)`, and if a `json` column is an array or is changed with `modify`
 - Warnings are not shown twice in GitHub Actions with `mix credo --format github`, which is added in Credo 1.8
 
 ## [0.4.0] - 2026-12-31

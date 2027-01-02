@@ -4,6 +4,7 @@ This package finds operations in Ecto migrations that can block a table for a lo
 
 ## Checking migrations
 
+- Create migrations with `mix ecto.gen.migration`. Don't make up a timestamp, because the project may be configured to not check old migrations.
 - After you create or change a migration, run `mix excellent_migrations.check_safety --paths priv/repo/migrations/20260101000000_example.exs`. Separate many paths with commas.
 - Each warning tells why the operation is dangerous and how to fix it. Examples are in `deps/excellent_migrations/README.md`, in the section that the warning links to. Read it before you change the migration.
 - Fix the migration. Don't hide a warning only to make the check pass.
@@ -48,4 +49,4 @@ end
 ```
 
 - Put the reason in a separate comment, because the comment for the tool can have only types.
-- Don't change config of `excellent_migrations`, e.g. `skip_checks`, `start_after`, `small_tables` or `database`, unless the user asks for it. `small_tables` is only for tables that are small and won't grow, e.g. countries, and not for ones that are small only because the application is new.
+- Don't change config of `excellent_migrations`, e.g. `skip_checks`, `start_after`, `skip_older_than_days`, `small_tables` or `database`, unless the user asks for it. `small_tables` is only for tables that are small and won't grow, e.g. countries, and not for ones that are small only because the application is new.

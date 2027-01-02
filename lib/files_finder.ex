@@ -1,42 +1,45 @@
 defmodule ExcellentMigrations.FilesFinder do
   @moduledoc false
   require Logger
-  alias ExcellentMigrations.FolderPatterns
+  alias ExcellentMigrations.{AgeFilter, FolderPatterns}
 
   # These folders don't have migrations of the project, and walking them takes most of the time
   @skipped_folders ["_build", "deps", "node_modules"]
 
-  @no_start_after [nil, false, ""]
-
   # All functions take config as an argument, so that tests don't have to change application env.
 
-  def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
+  def get_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)),
+    do: config |> split_migrations_paths() |> elem(0)
+
+  # Returns migrations to check and the ones skipped because of `AgeFilter`
+  def split_migrations_paths(config \\ Application.get_all_env(:excellent_migrations)) do
     {folders, files} = walk(".")
 
     files
     |> find_in_folders(folders, config[:migrations_paths])
-    |> Enum.filter(&created_after?(&1, config[:start_after]))
     |> Enum.uniq()
     |> Enum.sort()
+    |> split_by_age(config)
   end
 
   # Finds files in the same way as Ecto does for its option `--migrations-path`. Unlike in config,
   # folders are exact paths, so they can also be dependencies or the project itself.
-  def get_paths_from_folders(folders, config \\ Application.get_all_env(:excellent_migrations)) do
+  def split_paths_from_folders(folders, config \\ Application.get_all_env(:excellent_migrations)) do
     folders
     |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*.exs")))
     |> Enum.uniq()
-    |> Enum.filter(&created_after?(&1, config[:start_after]))
+    |> split_by_age(config)
   end
-
-  # Tells if config option `start_after` is used
-  def start_after?(config \\ Application.get_all_env(:excellent_migrations)),
-    do: config[:start_after] not in @no_start_after
 
   # The Credo check finds files itself, so here folders are matched only by names
   def relevant_file?(path, config \\ Application.get_all_env(:excellent_migrations)) do
     in_migrations_folder?(path, config[:migrations_paths]) && !skipped?(path) &&
-      created_after?(path, config[:start_after])
+      AgeFilter.checked?(path, config)
+  end
+
+  defp split_by_age(paths, config) do
+    today = Date.utc_today()
+    Enum.split_with(paths, &AgeFilter.checked?(&1, config, today))
   end
 
   defp in_migrations_folder?(path, nil), do: String.contains?(path, "migrations/")
@@ -137,25 +140,4 @@ defmodule ExcellentMigrations.FilesFinder do
 
   defp folder_exists?(folder),
     do: folder |> Path.wildcard() |> Enum.any?(&(File.dir?(&1) and not skipped?(&1)))
-
-  defp created_after?(_path, start_after) when start_after in @no_start_after, do: true
-
-  defp created_after?(path, start_after) when is_integer(start_after),
-    do: created_after?(path, Integer.to_string(start_after))
-
-  # Strings are compared, so `start_after` can also be shorter than a timestamp, e.g. "20191026".
-  # Files without a timestamp are not migrations and Ecto doesn't run them.
-  defp created_after?(path, start_after) do
-    # Any text that doesn't start with a digit is greater than all timestamps, so it would skip all files
-    if not is_binary(start_after) or not Regex.match?(~r/^\d/, start_after) do
-      raise ArgumentError,
-            "invalid :start_after in :excellent_migrations config: #{inspect(start_after)}, " <>
-              "expected a timestamp, e.g. \"20191026080101\""
-    end
-
-    case Regex.run(~r/^\d+(?=_)/, Path.basename(path)) do
-      [timestamp] -> timestamp > start_after
-      nil -> false
-    end
-  end
 end

@@ -46,6 +46,26 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
     assert_received {:ecto_migrate, ^args}
   end
 
+  @tag :tmp_dir
+  test "skips old migrations only if it's configured", %{tmp_dir: tmp_dir} do
+    on_exit(fn -> Application.delete_env(:excellent_migrations, :skip_older_than_days) end)
+    Application.put_env(:excellent_migrations, :migrations_paths, [tmp_dir])
+    File.write!(Path.join(tmp_dir, "20191026103000_old.exs"), "drop table(:recipes)")
+
+    for args <- [[], ["--migrations-path", tmp_dir]] do
+      Application.delete_env(:excellent_migrations, :skip_older_than_days)
+      log = capture_io(fn -> assert {:shutdown, 1} == catch_exit(Migrate.run(args)) end)
+      assert log =~ "/20191026103000_old.exs:1\n"
+      refute_received {:ecto_migrate, _}
+
+      Application.put_env(:excellent_migrations, :skip_older_than_days, 90)
+      log = capture_io(fn -> Migrate.run(args) end)
+      assert log == "Skipped 1 migration older than 90 days.\n"
+      assert_received {:ecto_migrate, ^args}
+      Mix.Task.reenable("ecto.migrate")
+    end
+  end
+
   test "logs dangers and doesn't run ecto.migrate" do
     Application.put_env(:excellent_migrations, :migrations_paths, ["test/example_migrations"])
 
@@ -53,7 +73,10 @@ defmodule Mix.Tasks.ExcellentMigrations.MigrateTest do
 
     assert log =~ "[error] Raw sql executed"
     assert log =~ "    test/example_migrations/20191026103002_execute_raw_sql.exs:3\n"
-    assert log =~ "\nTo skip old migrations, set `start_after` in config: "
+
+    assert log =~
+             ~r/\nDangerous migrations older than 30 days: \d+\. If they were already run, you can skip/
+
     refute_received {:ecto_migrate, _}
   end
 end

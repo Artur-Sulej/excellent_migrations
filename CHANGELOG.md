@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- Config option `skip_older_than_days`, e.g. `skip_older_than_days: 90`. Older migrations are not checked, and
+  mix tasks tell how many of them were skipped. The age is taken from the timestamp in the name of a file. If
+  `start_after` is set too, the option that checks more migrations is used
+
+### Changed
+- Mix tasks and the Credo check suggest `skip_older_than_days` if dangers are found in migrations older than 30
+  days. Before only mix tasks suggested `start_after`, if there were at least 10 files with dangers
+
+### Fixed
+- Warnings are not shown twice in GitHub Actions with `mix credo --format github`, which is added in Credo 1.8
+
 ## [0.4.0] - 2026-12-31
 This version finds dangers that were missed before, so migrations that passed the check may now be
 reported. Set `start_after` to skip the old ones.

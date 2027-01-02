@@ -129,8 +129,9 @@ defmodule ExcellentMigrations.SqlParser do
       Regex.match?(~r/\btimezone\s*\(|\bat\s+time\s+zone\b/i, sql)
   end
 
+  # It looks only at beginnings of words, because otherwise a very long word takes minutes
   defp function_names(sql) do
-    for [name] <- Regex.scan(~r/([\w."]+)\s*\(/u, sql, capture: :all_but_first) do
+    for [name] <- Regex.scan(~r/(?<![\w."])([\w."]+)\s*\(/u, sql, capture: :all_but_first) do
       name |> String.downcase() |> String.replace_prefix("pg_catalog.", "")
     end
   end

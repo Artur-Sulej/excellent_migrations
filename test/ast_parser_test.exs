@@ -920,6 +920,15 @@ defmodule ExcellentMigrations.AstParserTest do
       end
     end
 
+    @tag timeout: 10_000
+    test "is checked quickly if it has a very long word" do
+      word = String.duplicate("a", 200_000)
+      assert [] == AstParser.parse({:execute, [line: 1], ["SELECT #{word}"]})
+
+      assert [raw_sql_executed: 1] ==
+               AstParser.parse({:execute, [line: 1], ["SELECT #{word}(1)"]})
+    end
+
     test "is detected together with other SQL" do
       for sql <- @safe_sql,
           code <- [~s|execute #{sql} <> "; DROP TABLE recipes"|, "execute #{sql}, sql"] do

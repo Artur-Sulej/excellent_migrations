@@ -25,6 +25,10 @@ defmodule ExcellentMigrations.AstParser do
 
   @query_functions [:query, :query!, :query_many, :query_many!]
 
+  # Other modules rarely have functions with these names, so a module with any name is treated as a repo.
+  # Names like `insert` are too common, e.g. `Map.update!`.
+  @repo_functions [:delete_all, :insert_all, :update_all | @query_functions]
+
   # They are dangerous only because they take long in a large table
   @depending_on_size [
     :check_constraint_added,
@@ -128,14 +132,27 @@ defmodule ExcellentMigrations.AstParser do
   defp detect({{:., meta, [module, function]}, _, args}, _) when function in @query_functions do
     # The first argument of functions from `Ecto.Adapters.SQL` is a repo
     sql = if sql_adapter?(module), do: Enum.at(args, 1), else: List.first(args)
-    query? = repo?(module) or sql_adapter?(module)
+    query? = changes_data?(module, function, args)
     danger(query? and not SqlParser.safe?(sql) and :raw_sql_executed, meta)
   end
 
-  defp detect({:., meta, [module, operation]}, _) do
-    for {danger_type, operations} <- @repo_operations, operation in operations, repo?(module) do
-      {danger_type, meta[:line]}
-    end
+  defp detect({{:., meta, [module, operation]}, _, args}, _) do
+    for {danger_type, operations} <- @repo_operations,
+        operation in operations,
+        changes_data?(module, operation, args),
+        do: {danger_type, meta[:line]}
+  end
+
+  # E.g. `&@repo.insert!/1`, where the clauses above don't see any arguments
+  defp detect(
+         {:&, _, [{:/, _, [{{:., _, [module, _]} = function, meta, []}, arity]}]},
+         new_tables
+       )
+       when is_integer(arity) and arity > 0 do
+    # Functions of modules are detected no matter if there are any arguments
+    if match?({:__aliases__, _, _}, module) or repo?(module, []),
+      do: [],
+      else: detect({function, meta, [nil]}, new_tables)
   end
 
   defp detect(operation, new_tables), do: IndexParser.parse_operation(operation, new_tables)
@@ -251,13 +268,25 @@ defmodule ExcellentMigrations.AstParser do
   defp string_without_size?(type, options),
     do: type in @string_types and !Options.get(options, :size)
 
-  def repo?({:__aliases__, _, modules}), do: :Repo in modules
-  # Function `repo` from `Ecto.Migration`
-  def repo?({:repo, _, args}), do: args in [nil, []]
-  def repo?(_), do: false
+  defp changes_data?({:__aliases__, _, _}, function, _args) when function in @repo_functions,
+    do: true
 
-  # `Ecto.Adapters.SQL`, also with an alias
-  defp sql_adapter?({:__aliases__, _, modules}), do: List.last(modules) == :SQL
+  defp changes_data?(module, _function, args), do: repo?(module, args)
+
+  # Tells if a function is called on a repo. Either its name ends with `Repo`, or it's anything else than
+  # a module, e.g. `repo()`, `@repo` or a variable, like in `after_transaction(repo)`.
+  def repo?({:__aliases__, _, modules}, _args),
+    do: Enum.any?(modules, &(is_atom(&1) and String.ends_with?(Atom.to_string(&1), "Repo")))
+
+  def repo?({:repo, _, arguments}, _args) when arguments in [nil, []], do: true
+  def repo?({:__MODULE__, _, _}, _args), do: false
+  # Without arguments it can be a field of a map, e.g. `recipe.update`
+  def repo?(module, args), do: is_tuple(module) and args != []
+
+  # `Ecto.Adapters.SQL`, also with an alias, or a driver, which gets a connection first
+  defp sql_adapter?({:__aliases__, _, modules}),
+    do: List.last(modules) in [:SQL, :Postgrex, :MyXQL]
+
   defp sql_adapter?(_), do: false
 
   # `execute` is reported as a whole, so raw queries in functions given to it, e.g.

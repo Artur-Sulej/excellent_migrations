@@ -40,7 +40,7 @@ defmodule ExcellentMigrations.TransactionParser do
 
   # E.g. `repo().query!(sql)`, `Ecto.Adapters.SQL.query!(repo(), sql)` and `repo().all(query)`
   defp read({{:., _, [module, function]}, _, args}) do
-    if function in @reading_functions and AstParser.repo?(module),
+    if function in @reading_functions and AstParser.repo?(module, args),
       do: [:query_while_table_locked],
       else: Enum.flat_map(args, &read_sql/1)
   end

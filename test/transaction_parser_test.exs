@@ -75,6 +75,13 @@ defmodule ExcellentMigrations.TransactionParserTest do
     end
   end
 
+  test "detects data read with a repo of any name" do
+    for repo <- ["MyApp.ReadRepo", "@repo", "the_repo"] do
+      code = "alter table(:recipes), do: add(:size, :integer)\n#{repo}.all(query)"
+      assert [query_while_table_locked: 2] == parse(code), repo
+    end
+  end
+
   test "does not detect data read without a lock" do
     change = "alter table(:recipes), do: add(:size, :integer)"
 

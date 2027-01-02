@@ -12,6 +12,7 @@ People trust this library with their production databases, and run it in CI. A m
 ## Rules for the code
 
 1. A missed danger is worse than a false alarm. If you are not sure, report it. Silencing a warning takes one comment.
+1. Find a danger in every way it can be written: with a pipe, an alias, `&drop/1`, in a loop, and with a table, type, options or SQL in a module attribute or a variable. See `test/ast_normalizer_test.exs`.
 1. Never skip anything silently. People have to choose it in config, or be told about it.
 1. Don't break what people already use: config, comments in migrations, names of dangers, exit codes, and links to sections of README.
 1. Output is read by other tools. Standard output of Credo belongs to Credo. Additional messages go to standard error, and only in formats for people.

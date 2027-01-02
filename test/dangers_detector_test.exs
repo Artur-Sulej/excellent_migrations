@@ -145,7 +145,7 @@ defmodule ExcellentMigrations.DangersDetectorTest do
 
   test "detects dangers when options are not a literal list" do
     source_code = """
-    @opts [concurrently: true]
+    @opts opts()
     create index(:dumplings, [:dough], @opts)
     drop index(:dumplings, [:dough], [concurrently: true] ++ opts())
     """
@@ -580,8 +580,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
     """
 
     assert [
-             column_added_with_default: 4,
              column_added_with_default: 5,
+             column_volatile_default: 4,
              column_volatile_default: 6,
              column_volatile_default: 7
            ] == detect_dangers(source_code, database: [engine: :postgres, version: "16"])
@@ -877,6 +877,8 @@ defmodule ExcellentMigrations.DangersDetectorTest do
             "Enum.each(indexes, &drop/1)",
             "Enum.each(indexes, &drop(&1))"
           ] do
+        # There is an index in the migration, so it's not a table
+        code = code <> "\nrename index(:dumplings, [:size]), to: \"a\""
         assert [index_dropped: 1] == detect_dangers(code, enable_checks: [:index_dropped]), code
         assert [] == detect_dangers(code), code
       end

@@ -12,6 +12,8 @@
   days. Before only mix tasks suggested `start_after`, if there were at least 10 files with dangers
 
 ### Fixed
+- Values from module attributes and variables are read, if they are set only once. Dangers are found e.g. in
+  `drop @table` and `add :author_id, @reference`, and SQL like `query = "SELECT ..."` is known to be safe
 - Operations in `after_transaction(repo)` from Ecto 3.15 are no longer reported as the ones that wait for a locked
   table, e.g. validation of a constraint. The transaction is closed then, so nothing is locked
 - Dangers are found also if a repo has another name than `Repo`, e.g. `ReadRepo.delete_all(query)`,

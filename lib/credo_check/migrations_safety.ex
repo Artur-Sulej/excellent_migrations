@@ -56,8 +56,9 @@ if Code.ensure_loaded?(Credo.Check) do
       source_code = SourceFile.source(source_file)
       dangers = DangersDetector.detect_dangers(ast, source_code, path: source_file.filename)
 
-      if MessageGenerator.github_actions?() and not filtered_later?(source_code),
-        do: print_github_warnings(dangers, source_file.filename)
+      if MessageGenerator.github_actions?() and not filtered_later?(source_code) and
+           not credo_prints_github_warnings?(),
+         do: print_github_warnings(dangers, source_file.filename)
 
       Enum.map(dangers, fn {type, line} -> build_issue(type, line, issue_meta) end)
     end
@@ -102,6 +103,15 @@ if Code.ensure_loaded?(Credo.Check) do
         |> MessageGenerator.build_github_warnings()
 
       IO.write(:stderr, warnings)
+    end
+
+    # Credo 1.8 has its own format for GitHub, so each warning would be shown twice. Older versions accept
+    # any name of a format and use the default one.
+    defp credo_prints_github_warnings? do
+      {options, _args, _invalid} = OptionParser.parse(System.argv(), switches: [format: :string])
+
+      options[:format] == "github" and
+        Code.ensure_loaded?(Credo.CLI.Command.Suggest.Output.GitHub)
     end
 
     # Credo hides some issues after the check: with its own comments and in `mix credo diff`

@@ -55,6 +55,19 @@ defmodule ExcellentMigrations.CredoCheck.MigrationsSafetyTest do
              ~r/^::warning file=.*#{path},line=3,title=Raw sql executed::SQL is/
 
     assert "" == print.("# credo:disable-for-this-file\n" <> source_code)
+
+    # Credo 1.8 prints them itself, and older versions don't know this format
+    argv = System.argv()
+    on_exit(fn -> System.argv(argv) end)
+    credo_prints? = Code.ensure_loaded?(Credo.CLI.Command.Suggest.Output.GitHub)
+
+    for args <- [["credo", "--format", "github"], ["credo", "--strict", "--format=github"]] do
+      System.argv(args)
+      assert credo_prints? == (print.(source_code) == "")
+    end
+
+    System.argv(["credo", "github", "--format", "json"])
+    assert print.(source_code) =~ "::warning file="
   end
 
   test "it should use config of the library" do

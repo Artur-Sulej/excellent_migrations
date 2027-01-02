@@ -132,6 +132,12 @@ defmodule ExcellentMigrations.RealProjectTest do
       end
     end
 
+    # Only Credo 1.8 has this format. Older versions silently use the default one.
+    test "shows each warning once with its own format for GitHub", %{project: project} do
+      result = run(project, ["credo", "--format", "github"], github: true)
+      assert places(expected_issues()) == github_warnings(project, result)
+    end
+
     test "has full messages in JSON", %{project: project} do
       %{stdout: json} = run(project, ["credo", "--format", "json"], github: true)
       %{"issues" => issues} = Jason.decode!(json)

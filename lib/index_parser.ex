@@ -143,11 +143,6 @@ defmodule ExcellentMigrations.IndexParser do
   defp expression?({operator, _, [left, right]}) when operator in [:++, :|],
     do: expression?(left) or expression?(right)
 
-  # `~w(name size)a`
-  defp expression?({sigil, _, [{:<<>>, _, [columns]}, _]})
-       when sigil in [:sigil_w, :sigil_W] and is_binary(columns),
-       do: columns |> String.split() |> Enum.any?(&SqlParser.expression?/1)
-
   defp expression?({sigil, _, [{:<<>>, _, _} = column, _]}) when sigil in [:sigil_s, :sigil_S],
     do: expression?(column)
 

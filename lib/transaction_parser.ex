@@ -59,6 +59,9 @@ defmodule ExcellentMigrations.TransactionParser do
   defp read({:constraint, _, [_table, _name | _]}), do: [:locked]
   defp read({:execute, _, [sql | _]}), do: read_sql(sql)
 
+  # A part of a longer SQL, e.g. `"UPDATE recipes ... IN (#{@ids})"`
+  defp read({{:., _, [Kernel, :to_string]}, _, _}), do: []
+
   # E.g. `repo().query!(sql)`, `Ecto.Adapters.SQL.query!(repo(), sql)` and `repo().all(query)`
   defp read({{:., _, [module, function]}, _, args}) do
     if function in @reading_functions and AstParser.repo?(module, args),

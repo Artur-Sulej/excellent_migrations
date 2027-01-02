@@ -16,6 +16,7 @@ defmodule ExcellentMigrations.AstParser do
 
   @serial_types [:smallserial, :serial, :bigserial, :serial2, :serial4, :serial8]
   @string_types [:string, {:array, :string}]
+  @json_types [:json, {:array, :json}]
 
   @repo_operations [
     operation_insert: [:insert, :insert!, :insert_all, :insert_or_update, :insert_or_update!],
@@ -25,9 +26,8 @@ defmodule ExcellentMigrations.AstParser do
 
   @query_functions [:query, :query!, :query_many, :query_many!]
 
-  # Other modules rarely have functions with these names, so a module with any name is treated as a repo.
-  # Names like `insert` are too common, e.g. `Map.update!`.
-  @repo_functions [:delete_all, :insert_all, :update_all | @query_functions]
+  # These modules have functions like `update!` too. Any other module is treated as a repo.
+  @other_modules [[:Keyword], [:List], [:Map], [:MapSet]]
 
   # They are dangerous only because they take long in a large table
   @depending_on_size [
@@ -94,7 +94,7 @@ defmodule ExcellentMigrations.AstParser do
     options = List.first(options)
 
     reference(type, meta) ++
-      danger(type == :json && :json_column_added, meta) ++
+      danger(type in @json_types && :json_column_added, meta) ++
       danger(string_without_size?(type, options) && :string_column_added, meta)
   end
 
@@ -102,7 +102,10 @@ defmodule ExcellentMigrations.AstParser do
     type = if is_list(args), do: Enum.at(args, 1)
     options = if is_list(args), do: Enum.at(args, 2)
 
-    danger(not same_type?(type, options) && :column_type_changed, meta) ++
+    changed? = not same_type?(type, options)
+
+    danger(changed? and :column_type_changed, meta) ++
+      danger(changed? and type in @json_types and :json_column_added, meta) ++
       reference(type, meta) ++
       danger(Options.get(options, :null) == false && :not_null_added, meta)
   end
@@ -113,11 +116,13 @@ defmodule ExcellentMigrations.AstParser do
   defp detect({function, meta, [{:table, _, _} | _]}, _) when function in @drop_functions,
     do: danger(:table_dropped, meta)
 
-  defp detect({:rename, meta, [{:table, _, _}, [to: {:table, _, _}]]}, _),
+  defp detect({:rename, _, [{index, _, _}, _]}, _) when index in [:index, :unique_index], do: []
+
+  # A new name of an index is a string
+  defp detect({:rename, meta, [_table, [to: new_table]]}, _) when not is_binary(new_table),
     do: danger(:table_renamed, meta)
 
-  defp detect({:rename, meta, [{:table, _, _}, _column, [to: _]]}, _),
-    do: danger(:column_renamed, meta)
+  defp detect({:rename, meta, [_table, _column, [to: _]]}, _), do: danger(:column_renamed, meta)
 
   defp detect({:execute, meta, args}, _) do
     safe? = is_list(args) and Enum.all?(args, &SqlParser.safe?/1)
@@ -132,14 +137,14 @@ defmodule ExcellentMigrations.AstParser do
   defp detect({{:., meta, [module, function]}, _, args}, _) when function in @query_functions do
     # The first argument of functions from `Ecto.Adapters.SQL` is a repo
     sql = if sql_adapter?(module), do: Enum.at(args, 1), else: List.first(args)
-    query? = changes_data?(module, function, args)
+    query? = changes_data?(module, args)
     danger(query? and not SqlParser.safe?(sql) and :raw_sql_executed, meta)
   end
 
   defp detect({{:., meta, [module, operation]}, _, args}, _) do
     for {danger_type, operations} <- @repo_operations,
         operation in operations,
-        changes_data?(module, operation, args),
+        changes_data?(module, args),
         do: {danger_type, meta[:line]}
   end
 
@@ -268,10 +273,8 @@ defmodule ExcellentMigrations.AstParser do
   defp string_without_size?(type, options),
     do: type in @string_types and !Options.get(options, :size)
 
-  defp changes_data?({:__aliases__, _, _}, function, _args) when function in @repo_functions,
-    do: true
-
-  defp changes_data?(module, _function, args), do: repo?(module, args)
+  defp changes_data?({:__aliases__, _, name}, _args), do: name not in @other_modules
+  defp changes_data?(module, args), do: repo?(module, args)
 
   # Tells if a function is called on a repo. Either its name ends with `Repo`, or it's anything else than
   # a module, e.g. `repo()`, `@repo` or a variable, like in `after_transaction(repo)`.

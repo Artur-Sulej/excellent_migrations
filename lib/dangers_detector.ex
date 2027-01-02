@@ -89,7 +89,12 @@ defmodule ExcellentMigrations.DangersDetector do
 
     skipped_types = Keyword.get(config, :skip_checks, []) ++ disabled_optional_types(config)
 
-    ast = ast |> AstNormalizer.remove_module_name() |> AstNormalizer.expand_pipes()
+    ast =
+      ast
+      |> AstNormalizer.remove_module_name()
+      |> AstNormalizer.expand_pipes()
+      |> AstNormalizer.read_values()
+
     parsed_dangers = parse_dangers(ast, config)
 
     parsed_safety_assured = ConfigCommentsParser.parse(source_code, config[:path])
@@ -115,7 +120,9 @@ defmodule ExcellentMigrations.DangersDetector do
 
   defp parse_dangers(ast, config) do
     checked_ast = if config[:check_down], do: ast, else: AstNormalizer.remove_down(ast)
-    checked_ast = IndexParser.assume_created(checked_ast)
+
+    checked_ast =
+      checked_ast |> AstNormalizer.assume_dropped_tables() |> IndexParser.assume_created()
 
     small_tables = SmallTables.read(config[:small_tables])
 

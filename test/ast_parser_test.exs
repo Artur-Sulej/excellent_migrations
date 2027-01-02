@@ -277,7 +277,8 @@ defmodule ExcellentMigrations.AstParserTest do
           ":ets.insert(:cache, {1})",
           "Map.update!(map, :a, fun)",
           "__MODULE__.insert_all(rows)",
-          "RepoHelper.delete(1)",
+          "Keyword.delete(opts, :a)",
+          "MapSet.delete(set, 1)",
           "Enum.map(rows, & &1.update)",
           "recipe.update",
           "recipe.update + recipe.query"
@@ -317,12 +318,41 @@ defmodule ExcellentMigrations.AstParserTest do
     end
   end
 
-  test "recognizes functions that only repos have, no matter what the module is called" do
+  test "detects renamed tables and columns if they are not given directly" do
+    for {code, type} <- [
+          {"rename my_table(), to: new_table()", :table_renamed},
+          {"rename table(:recipes), to: new_table", :table_renamed},
+          {"rename my_table(), :size, to: :weight", :column_renamed}
+        ],
+        do: assert([{type, 1}] == code |> string_to_ast() |> AstParser.parse(), code)
+
+    for code <- [
+          "rename my_index(), to: \"name\"",
+          "rename index(:recipes, [:size]), to: new_name"
+        ],
+        do: assert([] == code |> string_to_ast() |> AstParser.parse(), code)
+  end
+
+  test "detects json in arrays and in modified columns" do
+    for {code, types} <- [
+          {"add :a, {:array, :json}", [:json_column_added]},
+          {"modify :a, :json", [:column_type_changed, :json_column_added]},
+          {"modify :a, :jsonb", [:column_type_changed]},
+          {"modify :a, :json, null: true, from: {:json, null: false}", []}
+        ] do
+      ast = string_to_ast("alter table(:recipes) do\n#{code}\nend")
+      assert types == ast |> AstParser.parse() |> Keyword.keys(), code
+    end
+  end
+
+  test "treats any other module as a repo" do
     for {code, type} <- [
           {"DB.delete_all(\"recipes\")", :operation_delete},
           {"MyApp.Repository.insert_all(\"recipes\", rows)", :operation_insert},
           {"R.update_all(\"recipes\", set: [a: 1])", :operation_update},
           {"Ecto.Multi.update_all(multi, :a, \"recipes\", set: [a: 1])", :operation_update},
+          {"DB.insert!(recipe)", :operation_insert},
+          {"Recipes.update(recipe, size: 1)", :operation_update},
           {"DB.query!(\"DELETE FROM recipes\")", :raw_sql_executed},
           {"Postgrex.query!(conn, \"DELETE FROM recipes\", [])", :raw_sql_executed},
           {"Enum.each(queries, &DB.query!/1)", :raw_sql_executed}
@@ -332,8 +362,7 @@ defmodule ExcellentMigrations.AstParserTest do
     for code <- [
           "DB.query!(\"SELECT 1\")",
           "Postgrex.query!(conn, \"SELECT 1\", [])",
-          "DB.insert!(recipe)",
-          "DB.delete(recipe)"
+          "DB.all(\"recipes\")"
         ],
         do: assert([] == code |> string_to_ast() |> AstParser.parse(), code)
   end

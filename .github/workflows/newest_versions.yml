@@ -1,0 +1,50 @@
+name: Newest versions
+
+# Finds problems with new versions of other tools before people do. They can be also release candidates.
+# If it fails, GitHub sends an email. It can be also started by hand, which is needed before a release.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  newest:
+    # A release needs all jobs called "Newest versions". A problem in unreleased code of Credo doesn't stop it.
+    name: ${{ matrix.credo == 'main' && 'Unreleased code' || 'Newest versions' }} (Credo ${{ matrix.credo }}, Ecto ${{ matrix.ecto }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { credo: 'newest', ecto: 'newest' }
+          # The code that is not released yet
+          - { credo: 'main', ecto: 'newest' }
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CREDO: ${{ matrix.credo }}
+      ECTO_SQL: ${{ matrix.ecto }}
+      DATABASE_URL: ecto://postgres:postgres@localhost/real_project
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: latest
+          otp-version: latest
+      - name: Install the newest dependencies
+        run: mix deps.update --all
+      - name: Check that it compiles without warnings
+        run: mix compile --force --warnings-as-errors
+        env:
+          MIX_ENV: test
+      - name: Run tests
+        run: mix test
+      - name: Run tests in a real project
+        run: mix test test/real_project_test.exs --only real_project

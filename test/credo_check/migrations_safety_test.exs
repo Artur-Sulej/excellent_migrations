@@ -1,7 +1,8 @@
 Application.ensure_all_started(:credo)
 
 defmodule ExcellentMigrations.CredoCheck.MigrationsSafetyTest do
-  use Credo.Test.Case
+  # It changes config of the library, which other tests use too
+  use Credo.Test.Case, async: false
   import ExUnit.CaptureIO
   alias Credo.Execution
   alias ExcellentMigrations.CredoCheck.MigrationsSafety

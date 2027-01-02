@@ -5,6 +5,9 @@ defmodule ExcellentMigrations.TransactionParser do
   # Queries that change data are reported by `AstParser`, no matter if a table is locked
   @reading_functions [:aggregate, :all, :exists?, :one, :one!, :stream]
 
+  # Ecto 3.15 runs them outside of the transaction, so no table is locked then
+  @functions_without_transaction [:before_transaction, :after_transaction]
+
   # Finds operations that may take long in the same transaction in which any table is changed before:
   # validation of constraints and reading data. The change locks its table until the end of the
   # transaction, so also during these operations.
@@ -12,8 +15,26 @@ defmodule ExcellentMigrations.TransactionParser do
   # read in a helper function below the one that changes the table.
   def parse(ast) do
     # Without a transaction each lock is released right after its operation
-    if collect(ast, &disabled_transaction/1) == [], do: find_dangers(ast), else: []
+    if collect(ast, &disabled_transaction/1) == [],
+      do: ast |> Macro.prewalk(&remove_without_transaction/1) |> find_dangers(),
+      else: []
   end
+
+  # If it has its own transaction, tables are locked there too, so then it's left
+  defp remove_without_transaction({:def, _, [head | _]} = function) do
+    if without_transaction?(head) and collect(function, &own_transaction/1) == [],
+      do: nil,
+      else: function
+  end
+
+  defp remove_without_transaction(code_part), do: code_part
+
+  defp without_transaction?({:when, _, [head | _]}), do: without_transaction?(head)
+  defp without_transaction?({name, _, [_repo]}), do: name in @functions_without_transaction
+  defp without_transaction?(_), do: false
+
+  defp own_transaction({:., _, [_repo, name]}) when name in [:transaction, :transact], do: [true]
+  defp own_transaction(_), do: []
 
   defp disabled_transaction({:disable_ddl_transaction, _, [true]}), do: [true]
   defp disabled_transaction(_), do: []
@@ -40,7 +61,7 @@ defmodule ExcellentMigrations.TransactionParser do
 
   # E.g. `repo().query!(sql)`, `Ecto.Adapters.SQL.query!(repo(), sql)` and `repo().all(query)`
   defp read({{:., _, [module, function]}, _, args}) do
-    if function in @reading_functions and AstParser.repo?(module),
+    if function in @reading_functions and AstParser.repo?(module, args),
       do: [:query_while_table_locked],
       else: Enum.flat_map(args, &read_sql/1)
   end

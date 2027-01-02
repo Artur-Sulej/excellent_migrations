@@ -17,7 +17,9 @@ defmodule CompareWithRelease do
     {"papercups-io/papercups", "6a6f5adc7f0cef5813b2c2f1c0659922defaf976"},
     {"plausible/analytics", "943acc2bc50240f556fffb1ae43a9810898b456e"},
     {"supabase/realtime", "1a2e6a2ff92bf9ecc199ef6fe8409878cd95730f"},
-    {"teslamate-org/teslamate", "e3cac9061541f13f03768f202992637c011a89b7"}
+    {"teslamate-org/teslamate", "e3cac9061541f13f03768f202992637c011a89b7"},
+    # It has also a repo with another name
+    {"tuist/tuist", "37dbb6dbf90fab9a50e63795a808238d0814a0bf"}
   ]
 
   # It's run in each version. Other functions are not public, so they may be different.

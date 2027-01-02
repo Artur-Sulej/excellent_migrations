@@ -273,9 +273,89 @@ defmodule ExcellentMigrations.AstParserTest do
   end
 
   test "does not flag functions of other modules" do
-    for code <- [":ets.insert(:cache, {1})", "changes.update(x)", "Map.update!(map, :a, fun)"] do
+    for code <- [
+          ":ets.insert(:cache, {1})",
+          "Map.update!(map, :a, fun)",
+          "__MODULE__.insert_all(rows)",
+          "RepoHelper.delete(1)",
+          "Enum.map(rows, & &1.update)",
+          "recipe.update",
+          "recipe.update + recipe.query"
+        ] do
       assert [] == code |> string_to_ast() |> AstParser.parse(), code
     end
+  end
+
+  test "recognizes a repo with any name" do
+    for repo <- [
+          "MyApp.ReadRepo",
+          "ReadRepo",
+          "the_repo",
+          "@repo",
+          "@read_repo",
+          "my_repo()",
+          "Application.get_env(:my_app, :repo)",
+          "opts[:repo]",
+          "opts.repo"
+        ] do
+      for {code, type} <- [
+            {"delete_all(\"recipes\")", :operation_delete},
+            {"insert!(recipe)", :operation_insert},
+            {"update_all(\"recipes\", set: [a: 1])", :operation_update},
+            {"query!(\"DELETE FROM recipes\")", :raw_sql_executed}
+          ] do
+        assert [{type, 1}] == "#{repo}.#{code}" |> string_to_ast() |> AstParser.parse(),
+               "#{repo}.#{code}"
+      end
+
+      assert [] == "#{repo}.query!(\"SELECT 1\")" |> string_to_ast() |> AstParser.parse(), repo
+
+      for {function, type} <- [insert!: :operation_insert, query!: :raw_sql_executed] do
+        code = "Enum.each(rows, &#{repo}.#{function}/1)"
+        assert [{type, 1}] == code |> string_to_ast() |> AstParser.parse(), code
+      end
+    end
+  end
+
+  test "recognizes functions that only repos have, no matter what the module is called" do
+    for {code, type} <- [
+          {"DB.delete_all(\"recipes\")", :operation_delete},
+          {"MyApp.Repository.insert_all(\"recipes\", rows)", :operation_insert},
+          {"R.update_all(\"recipes\", set: [a: 1])", :operation_update},
+          {"Ecto.Multi.update_all(multi, :a, \"recipes\", set: [a: 1])", :operation_update},
+          {"DB.query!(\"DELETE FROM recipes\")", :raw_sql_executed},
+          {"Postgrex.query!(conn, \"DELETE FROM recipes\", [])", :raw_sql_executed},
+          {"Enum.each(queries, &DB.query!/1)", :raw_sql_executed}
+        ],
+        do: assert([{type, 1}] == code |> string_to_ast() |> AstParser.parse(), code)
+
+    for code <- [
+          "DB.query!(\"SELECT 1\")",
+          "Postgrex.query!(conn, \"SELECT 1\", [])",
+          "DB.insert!(recipe)",
+          "DB.delete(recipe)"
+        ],
+        do: assert([] == code |> string_to_ast() |> AstParser.parse(), code)
+  end
+
+  test "reports a captured function once" do
+    for module <- ["repo()", "@repo", "the_repo", "MyApp.ReadRepo", "Ecto.Adapters.SQL"] do
+      code = "Enum.each(queries, &#{module}.query!/2)"
+      assert [raw_sql_executed: 1] == code |> string_to_ast() |> AstParser.parse(), code
+    end
+  end
+
+  test "checks functions that Ecto 3.15 runs before and after the transaction" do
+    ast =
+      string_to_ast("""
+      def before_transaction(the_repo), do: the_repo.query!("DELETE FROM recipes")
+
+      def after_transaction(the_repo) do
+        the_repo.update_all("recipes", set: [a: 1])
+      end
+      """)
+
+    assert [raw_sql_executed: 1, operation_update: 4] == AstParser.parse(ast)
   end
 
   test "does not flag read-only Repo operations" do
@@ -930,7 +1010,7 @@ defmodule ExcellentMigrations.AstParserTest do
     end
 
     test "are not detected in functions of other modules" do
-      for code <- ["Search.query!(\"x\")", "query(x)", "query!(repo(), x)", "conn.query"] do
+      for code <- ["query(x)", "query!(repo(), x)", "conn.query", "Search.run(\"x\")"] do
         assert [] == code |> string_to_ast() |> AstParser.parse(), code
       end
     end
